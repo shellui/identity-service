@@ -21,22 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
-## [Unreleased]
+## [0.14.0] - 2026-11-29
 
 ### 🚨 Changed
 
 - Request fields that name a destination are marked `x-mcp-destination` in the OpenAPI schema and the MCP tool schemas: the action rule `url`, invitation `email` and `app_url`, OAuth redirect `base_url`, `allowed_email_domains` and `desktop_redirect_schemes`. The gateway reads the marker to show those values first and in full on the approval prompt. No request or response changes. Needs `shellui-django` 0.9.0.
 - The contract test fails when a new write-tool argument named like a destination (`*url`, `*uri`, `*host`, `*email`, `*domain`, `*origin`, `redirect*`, `callback*`) is neither marked `x-mcp-destination` nor on a short allow-list, and the tools now declare `destinations_declared` so the approval prompt does not warn about them. No request or response changes.
-
-### Upgrade notes
-
-- When the process starts with `DEBUG=false`, Django staff sign-in at `/admin/login/` requires a confirmed authenticator and locks the account after repeated failures. Every page under `/admin/` also needs a session that signed in with a verified code: any other staff session (one that existed before this release, or one created another way) is signed out and sent to the sign-in page. Sign everyone in again once after you deploy. A process that starts with `DEBUG=true` still asks for the password only. `STAFF_ADMIN_LOGIN_HARDENED` overrides that.
-- Enroll with `python manage.py enroll_staff_totp <username> --show-secret` (or `--show-uri`), add the secret to an authenticator app, then confirm with `--code`. The command prints nothing secret unless you pass `--show-secret` or `--show-uri`, and only for an unconfirmed secret. `--rotate` replaces a secret. Defaults are `STAFF_ADMIN_LOCKOUT_FAILURES=5` and `STAFF_ADMIN_LOCKOUT_SECONDS=900`. See [Security hardening](docs/security-hardening.md#django-admin-staff-sign-in).
-- Staff TOTP secrets are encrypted in the database. The key is `STAFF_TOTP_ENCRYPTION_KEY` (a Fernet key) when set, and otherwise derived from `SECRET_KEY`. If you rotate `SECRET_KEY`, keep the old one in `SECRET_KEY_FALLBACKS`, or re-enroll the staff accounts.
-- An MCP agent access token is accepted as a bearer only on `POST /mcp`. Company admin HTTP routes require an access token whose audience is `JWT_AUDIENCE`. A refresh token is not a bearer, including after its session is revoked. On `/mcp`, the call runs as the creating user and keeps that user's company role.
-
-### 🚨 Changed
-
 - An agent cannot change the URL of an existing webhook rule. `identity_update_action_rules` with a `url` that differs from the rule's current one returns 403 `agent_cannot_change_webhook_url` in every mode and after approval, because the rule keeps its signing secret and authorization header and would send later events to the new address. Sending the current URL is not a change, and a person using the dashboard is unchanged.
 - An agent can still propose a webhook, but `identity_create_action_rules` always needs a person's approval, including in Full mode. The approval page shows the destination URL. Until someone approves, no rule is created.
 - The approval line for a new webhook (direct `/mcp`) reads `Create a webhook for <event_type> that posts to <host>: <url>`: the event type and the real destination host come first, then the full URL, so a long description or a padded URL cannot push the destination out of view. The line is built from the `body` the call forwards, never from a top-level `url` or `event_type` placed beside it. Any `user:pass@` part is shown as `***@`, control and non-printing characters are dropped, and a non-ASCII host is shown in its `xn--` form.
@@ -57,6 +47,13 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 - Django staff sign-in uses a per-account lockout and a TOTP authenticator when `DEBUG` is false. An accepted code cannot be used again: the last accepted 30 second step is stored (`totp_last_step`, created by migration `0022`) and a code at or below it is refused.
 - `shellui-django` 0.8.0 with Django 6.1.3, Django REST framework 3.18.3 and drf-spectacular 0.30.0. The shellui-django pins are exact, so these move together.
 - gunicorn 27.0.1. A request whose `Transfer-Encoding` does not end with `chunked` (for example `identity` alone) now gets HTTP 400. No gunicorn setting changed.
+
+### Upgrade notes
+
+- When the process starts with `DEBUG=false`, Django staff sign-in at `/admin/login/` requires a confirmed authenticator and locks the account after repeated failures. Every page under `/admin/` also needs a session that signed in with a verified code: any other staff session (one that existed before this release, or one created another way) is signed out and sent to the sign-in page. Sign everyone in again once after you deploy. A process that starts with `DEBUG=true` still asks for the password only. `STAFF_ADMIN_LOGIN_HARDENED` overrides that.
+- Enroll with `python manage.py enroll_staff_totp <username> --show-secret` (or `--show-uri`), add the secret to an authenticator app, then confirm with `--code`. The command prints nothing secret unless you pass `--show-secret` or `--show-uri`, and only for an unconfirmed secret. `--rotate` replaces a secret. Defaults are `STAFF_ADMIN_LOCKOUT_FAILURES=5` and `STAFF_ADMIN_LOCKOUT_SECONDS=900`. See [Security hardening](docs/security-hardening.md#django-admin-staff-sign-in).
+- Staff TOTP secrets are encrypted in the database. The key is `STAFF_TOTP_ENCRYPTION_KEY` (a Fernet key) when set, and otherwise derived from `SECRET_KEY`. If you rotate `SECRET_KEY`, keep the old one in `SECRET_KEY_FALLBACKS`, or re-enroll the staff accounts.
+- An MCP agent access token is accepted as a bearer only on `POST /mcp`. Company admin HTTP routes require an access token whose audience is `JWT_AUDIENCE`. A refresh token is not a bearer, including after its session is revoked. On `/mcp`, the call runs as the creating user and keeps that user's company role.
 
 ### 🐛 Bug Fixes
 
