@@ -13,8 +13,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: write
-  pull-requests: read
 
 jobs:
   test:
@@ -25,7 +23,7 @@ jobs:
       DEBUG: 'true'
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: identity
           POSTGRES_PASSWORD: identity
@@ -39,13 +37,13 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: '0.12.1'
-          python-version: '3.14'
+          version: '0.13.10'
+          python-version: '3.14.10'
           enable-cache: true
           cache-dependency-glob: 'uv.lock'
 
@@ -53,9 +51,9 @@ jobs:
         run: uv sync --frozen --no-dev
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -84,6 +82,9 @@ jobs:
       - name: Django system checks
         run: uv run python manage.py check
 
+      - name: Verify migrations are up to date
+        run: uv run python manage.py makemigrations --check --dry-run
+
       - name: Production deployment checks
         run: |
           uv run python manage.py generate_jwt_keys --shell > /tmp/jwt_keys.sh
@@ -102,17 +103,26 @@ jobs:
       - name: Run tests
         run: uv run python manage.py test --verbosity=1
 
-      - name: Postgres approval lock regression
+      - name: Postgres row lock regression
         env:
           POSTGRES_DATABASE_URL: postgres://identity:identity@localhost:5432/identity
-        run: uv run python manage.py test apps.agents.tests.test_approval_row_lock --verbosity=1
+        run: |
+          # A missing or wrong POSTGRES_DATABASE_URL would silently fall back to SQLite, where
+          # FOR UPDATE is ignored and these tests prove nothing. Fail here instead.
+          uv run python manage.py shell -c "from django.db import connection; assert connection.vendor == 'postgresql', connection.vendor"
+          uv run python manage.py test --verbosity=1 \
+            apps.agents.tests.test_approval_row_lock \
+            apps.authapi.tests.test_invitation_row_lock \
+            apps.authapi.tests.test_migration_0014_oidc \
+            apps.authapi.tests.test_migration_0014_oidc_unresolved \
+            apps.authapi.tests.test_migration_0014_oidc_collision
 
   security:
     name: Security & hygiene
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -127,10 +137,10 @@ jobs:
           "${install_dir}/gitleaks" detect --source . --verbose --redact --exit-code 1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: '0.12.1'
-          python-version: '3.14'
+          version: '0.13.10'
+          python-version: '3.14.10'
           enable-cache: true
           cache-dependency-glob: 'uv.lock'
 
@@ -180,7 +190,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Link check (lychee)
         uses: lycheeverse/lychee-action@v2
@@ -205,13 +215,13 @@ jobs:
       SHELLUI_DOCS_REF: ${{ vars.SHELLUI_DOCS_REF || 'main' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: identity-service
 
       # Sibling checkout: the shellui docs fetch script reads ../identity-service/docs.
       - name: Checkout shellui/shellui
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: shellui/shellui
           ref: ${{ env.SHELLUI_DOCS_REF }}
@@ -223,7 +233,7 @@ jobs:
           package_json_file: shellui/package.json
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: shellui/.nvmrc
           cache: pnpm
@@ -250,13 +260,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: false
@@ -266,7 +276,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Build dev target
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: dev

@@ -93,14 +93,96 @@ def _validation_error_response(exc: DjangoValidationError) -> Response:
     return Response({'error': ' '.join(messages)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _agent_credential_fields_refusal(request, data: dict) -> Response | None:
+    """Refuse an agent that sets a webhook credential, or switches on private URLs.
+
+    A ``secret`` or ``authorization_header`` the caller chooses is a credential, the same as
+    the one ``identity_rotate_rule_secret`` mints. ``allow_private_urls`` points a webhook at
+    internal addresses and follows ``is_superuser``. Clearing a credential or turning private
+    URLs off narrows, so those stay allowed.
+    """
+    from apps.authapi.views import _agent_cannot_change_signin_or_credentials_response
+
+    sets_credential = any(str(data.get(key) or '').strip() for key in ('secret', 'authorization_header'))
+    if sets_credential or data.get('allow_private_urls') is True:
+        return _agent_cannot_change_signin_or_credentials_response(request)
+    return None
+
+
+def _agent_cannot_change_webhook_url_response(request, rule: ActionRule, data: dict) -> Response | None:
+    """403 when an agent tries to point an existing webhook rule at another URL.
+
+    The rule's signing secret and authorization header stay with the rule, so a new URL sends
+    every later event, signed, to an address the agent chose. That stays a person's decision in
+    every approval mode and after approval. Sending the URL the rule already has is not a
+    change, and creating a rule with a URL is unchanged.
+    """
+    from apps.agents.permissions import is_agent_request
+
+    if 'url' not in data or not is_agent_request(request):
+        return None
+    current = str((rule.config or {}).get('url') or '').strip()
+    if str(data.get('url') or '').strip() == current:
+        return None
+    return Response(
+        {
+            'error': 'Agents cannot change the URL of an existing webhook rule.',
+            'error_code': 'agent_cannot_change_webhook_url',
+        },
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
+def _agent_webhook_value_refusal(request, data: dict) -> Response | None:
+    """403 when an agent sends a webhook URL or description that could hide the destination."""
+    from apps.actions.agent_webhook_guard import agent_webhook_value_problem
+    from apps.agents.permissions import is_agent_request
+
+    if not is_agent_request(request):
+        return None
+    problem = agent_webhook_value_problem(data)
+    if problem is None:
+        return None
+    return Response(
+        {'error': problem, 'error_code': 'agent_webhook_value_refused'},
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
+def _agent_cannot_change_webhook_event_type_response(request, rule: ActionRule, data: dict) -> Response | None:
+    """403 when an agent tries to move an existing webhook rule to another event type.
+
+    The rule keeps its URL and secret, so a different event type sends different data to the
+    same destination. That stays a person's decision in every mode and after approval.
+    """
+    from apps.agents.permissions import is_agent_request
+
+    if 'event_type' not in data or not is_agent_request(request):
+        return None
+    if str(data.get('event_type') or '') == str(rule.event_type or ''):
+        return None
+    return Response(
+        {
+            'error': 'Agents cannot change the event type of an existing webhook rule.',
+            'error_code': 'agent_cannot_change_webhook_event_type',
+        },
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
 def _apply_rule_config(
     rule: ActionRule,
     data: dict,
     *,
     actor,
     partial: bool,
+    request=None,
 ) -> tuple[Response | None, str | None]:
     existing = dict(rule.config or {})
+    if request is not None:
+        refused = _agent_credential_fields_refusal(request, data) or _agent_webhook_value_refusal(request, data)
+        if refused is not None:
+            return refused, None
     is_superuser = bool(getattr(actor, 'is_superuser', False))
     secret_in_body = 'secret' in data
     provided_secret = (data.get('secret') or '').strip() if secret_in_body else ''
@@ -210,7 +292,7 @@ class ShellUIAdminActionRuleListCreateView(APIView):
             action_kind=ActionRule.ACTION_WEBHOOK,
             config={},
         )
-        cfg_err, _generated_secret = _apply_rule_config(rule, data, actor=actor, partial=False)
+        cfg_err, _generated_secret = _apply_rule_config(rule, data, actor=actor, partial=False, request=request)
         if cfg_err:
             return cfg_err
         rule.save()
@@ -262,10 +344,15 @@ class ShellUIAdminActionRuleDetailView(APIView):
         serializer = ActionRuleUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        refused = _agent_cannot_change_webhook_url_response(
+            request, rule, data
+        ) or _agent_cannot_change_webhook_event_type_response(request, rule, data)
+        if refused is not None:
+            return refused
         for field in ('name', 'description', 'event_type', 'enabled'):
             if field in data:
                 setattr(rule, field, data[field])
-        cfg_err, _generated = _apply_rule_config(rule, data, actor=actor, partial=True)
+        cfg_err, _generated = _apply_rule_config(rule, data, actor=actor, partial=True, request=request)
         if cfg_err:
             return cfg_err
         rule.action_kind = ActionRule.ACTION_WEBHOOK
@@ -331,6 +418,11 @@ class ShellUIAdminActionRuleRotateSecretView(APIView):
         _actor, company, err = _require_staff_or_company_owner(request)
         if err:
             return err
+        from apps.authapi.views import _agent_cannot_change_signin_or_credentials_response
+
+        refused = _agent_cannot_change_signin_or_credentials_response(request)
+        if refused is not None:
+            return refused
         try:
             rule = ActionRule.objects.get(pk=pk, company=company)
         except ActionRule.DoesNotExist:
