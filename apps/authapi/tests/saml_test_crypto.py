@@ -31,7 +31,12 @@ class TestIdPCredentials:
     @property
     def x509cert_one_line(self) -> str:
         body = self.certificate_pem.decode('utf-8')
-        lines = [line for line in body.splitlines() if 'BEGIN' not in line and 'END' not in line]
+        lines = [
+            line
+            for line in body.splitlines()
+            if line.strip()
+            and line.strip() not in ('-----BEGIN CERTIFICATE-----', '-----END CERTIFICATE-----')
+        ]
         return ''.join(lines)
 
 
