@@ -98,15 +98,15 @@ class HealthcheckWorkerModeTests(SimpleTestCase):
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             module = _load_healthcheck('tools_healthcheck_default_path')
             self.assertEqual(module.WORKER_MODE_MARKER, '/tmp/identity-worker-mode')
-            default = Path('/tmp/identity-worker-mode')
-            existed = default.exists()
-            try:
-                if not existed:
-                    default.write_text('')
+            real_exists = os.path.exists
+
+            def fake_exists(path):
+                if str(path) == '/tmp/identity-worker-mode':
+                    return True
+                return real_exists(path)
+
+            with unittest.mock.patch('os.path.exists', fake_exists):
                 self.assertTrue(module._is_worker_mode())
-            finally:
-                if not existed and default.exists():
-                    default.unlink()
 
     def test_missing_proc_cmdline_is_not_worker_mode(self):
         self.assertFalse(self.marker.exists())
