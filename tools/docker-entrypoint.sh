@@ -123,7 +123,9 @@ gunicorn_cmd() {
 }
 
 # Marker read by tools/healthcheck.py: worker mode has no HTTP server.
-WORKER_MODE_MARKER="${WORKER_MODE_MARKER:-/tmp/identity-worker-mode}"
+if [ -z "${WORKER_MODE_MARKER-}" ]; then
+  WORKER_MODE_MARKER="/tmp/identity-worker-mode"
+fi
 
 worker_cmd() {
   # One worker process with a small thread pool. Threads keep memory low: a purge run
