@@ -14,7 +14,7 @@ dependencies = [
     "drf-spectacular-sidecar==2026.10.1",
     "python-dotenv==1.2.4",
     "requests==2.34.2",
-    "sentry-sdk==2.77.0",
+    "sentry-sdk==3.0.1",
     "gunicorn==27.0.1",
     "dj-database-url==3.1.2",
     "psycopg[binary]==3.3.9",
