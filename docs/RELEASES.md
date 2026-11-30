@@ -4,7 +4,7 @@ description: How maintainers cut an identity-service release, smoke test the ima
 
 # Releases and Docker Hub
 
-This page is for maintainers: how to cut an identity-service release and publish the `shellui/identity-service` image to [Docker Hub](https://hub.docker.com/). The canonical guide is [PUBLISH.md](https://github.com/shellui/identity-service/blob/main/PUBLISH.md) at the repository root. Operators upgrading a deployment should read the [Upgrade notes](upgrading.md) instead.
+This page is for maintainers: how to cut an identity-service release and publish the `shellui/identity-service` image to [Docker Hub](https://hub.docker.com/). The canonical guide is [PUBLISH.md](../PUBLISH.md) at the repository root. Operators upgrading a deployment should read the [Upgrade notes](upgrading.md) instead.
 
 ## Image overview
 
@@ -26,7 +26,7 @@ Run the automated checklist, the same script as pull requests to `main`:
 ./tools/pre-release-check.sh
 ```
 
-See [PUBLISH.md](https://github.com/shellui/identity-service/blob/main/PUBLISH.md) for options and the manual breakdown. In short:
+See [PUBLISH.md](../PUBLISH.md) for options and the manual breakdown. In short:
 
 ### 1. Version alignment
 

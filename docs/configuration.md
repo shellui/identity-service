@@ -104,7 +104,7 @@ With `DEBUG=true`, `REDIS_URL` is optional: Django uses an in-process cache, and
 REDIS_URL=redis://redis:6379/0
 ```
 
-[PUBLISH.md](https://github.com/shellui/identity-service/blob/main/PUBLISH.md) describes the Redis setup on Coolify.
+[PUBLISH.md](../PUBLISH.md) describes the Redis setup on Coolify.
 
 ## Scheduled jobs
 
