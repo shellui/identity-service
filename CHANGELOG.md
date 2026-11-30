@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🐛 Bug Fixes
+
+- Local compose sets `stop_grace_period: 45s` on the service containers so `docker compose stop` outlasts the entrypoint stop grace. `STOP_GRACE_SECONDS` accepts digits only (0 or any other value keeps the default). The worker-mode marker path can be overridden in tests.
+
 ## [0.15.0] - 2026-11-30
 
 ### ✨ Feature

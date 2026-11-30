@@ -19,7 +19,7 @@ import os
 import sys
 import urllib.request
 
-WORKER_MODE_MARKER = '/tmp/identity-worker-mode'
+WORKER_MODE_MARKER = os.environ.get('WORKER_MODE_MARKER') or '/tmp/identity-worker-mode'
 
 
 def _is_worker_mode() -> bool:
