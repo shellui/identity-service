@@ -1,8 +1,8 @@
 """Django admin sign-in for Shellui services: staff email, password and authenticator code.
 
 Serves OpenID clients marked ``shellui_staff_admin``. Every sign-in asks for the password
-and a fresh code. The provider cookie is not read or set. Accounts that are not staff, or
-have no confirmed authenticator, get no code. The code carries ``amr`` for the id_token.
+and a fresh code. The provider cookie is not read or set. Accounts that are not staff, are
+locked, or have no confirmed authenticator, get no code. The code carries ``amr`` for the id_token.
 """
 
 from __future__ import annotations
@@ -38,10 +38,7 @@ _COPY = {
         'otp': 'Authenticator code',
         'submit': 'Sign in',
         'cancel': 'Cancel',
-        'failed': 'The email, password or code is wrong.',
-        'locked': 'This account is temporarily locked.',
-        'not_staff': 'This account is not staff.',
-        'no_totp': 'This staff account has no authenticator. Enroll one with enroll_staff_totp.',
+        'failed': 'The email, password or code is wrong, or this account cannot sign in to admin.',
     },
     'fr': {
         'title': "Connexion à l'administration avec Shellui",
@@ -51,10 +48,7 @@ _COPY = {
         'otp': "Code de l'authentificateur",
         'submit': 'Se connecter',
         'cancel': 'Annuler',
-        'failed': "L'e-mail, le mot de passe ou le code est incorrect.",
-        'locked': 'Ce compte est temporairement verrouillé.',
-        'not_staff': "Ce compte n'est pas staff.",
-        'no_totp': "Ce compte staff n'a pas d'authentificateur. Ajoutez-en un avec enroll_staff_totp.",
+        'failed': "L'e-mail, le mot de passe ou le code est incorrect, ou ce compte ne peut pas accéder à l'administration.",
     },
 }
 
@@ -83,7 +77,7 @@ def _is_staff(user) -> bool:
 
 
 def staff_admin_post(request: HttpRequest, spec: AuthorizeSpec) -> HttpResponse:
-    copy = _copy(request)
+    """Every refusal shows the same message, so the page does not reveal account state. The audit keeps the reason."""
     email = str(request.POST.get('email') or '').strip()
     password = str(request.POST.get('password') or '')
     otp = str(request.POST.get('otp') or '')
@@ -93,32 +87,33 @@ def staff_admin_post(request: HttpRequest, spec: AuthorizeSpec) -> HttpResponse:
         account = User.objects.filter(email__iexact=email, is_active=True).order_by('id').first()
     if account is None or not account.has_usable_password():
         check_password(password or 'x', _DUMMY_PASSWORD_HASH)
-        return render_staff_admin_page(request, spec, error=copy['failed'], status=400)
+        return _failed(request, spec, account, 'unknown_account')
     if staff_account_locked(account):
-        return render_staff_admin_page(request, spec, error=copy['locked'], status=403)
+        check_password(password, _DUMMY_PASSWORD_HASH)
+        return _failed(request, spec, account, 'locked')
     authed = authenticate(request, username=account.get_username(), password=password)
     if authed is None:
         record_staff_login_failure(account)
-        return _failed(request, spec, account, copy['failed'], status=400)
+        return _failed(request, spec, account, 'invalid_password')
     if not _is_staff(authed):
-        return _failed(request, spec, authed, copy['not_staff'], status=403)
+        return _failed(request, spec, authed, 'not_staff')
     if not staff_totp_confirmed(authed):
         record_staff_login_failure(authed)
-        return _failed(request, spec, authed, copy['no_totp'], status=403)
+        return _failed(request, spec, authed, 'no_authenticator')
     if not consume_totp_code(authed, otp):
         record_staff_login_failure(authed)
-        return _failed(request, spec, authed, copy['failed'], status=400)
+        return _failed(request, spec, authed, 'invalid_code')
     clear_staff_login_failures(authed)
     record_login_event(request=request, outcome=LoginOutcome.SUCCESS, provider=PROVIDER, user=authed)
     return issue_authorization_redirect(spec, authed, '', amr=ADMIN_AMR)
 
 
-def _failed(request, spec, user, error: str, *, status: int) -> HttpResponse:
+def _failed(request, spec, user, reason: str) -> HttpResponse:
     record_login_event(
         request=request,
         outcome=LoginOutcome.FAILURE,
         provider=PROVIDER,
         user=user,
-        failure_reason=error,
+        failure_reason=reason,
     )
-    return render_staff_admin_page(request, spec, error=error, status=status)
+    return render_staff_admin_page(request, spec, error=_copy(request)['failed'], status=400)

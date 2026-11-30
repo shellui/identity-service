@@ -88,8 +88,9 @@ These clients work in every instance role, standalone and region included. The o
 - `GET /oauth/authorize` needs S256 PKCE, `state` and `nonce`. `prompt=none` returns `login_required`, so there is no silent sign-in.
 - The page asks for the email, password and authenticator code every time. It does not read or set `shellui_op_session`.
 - Only `is_staff` or `is_superuser` accounts with a confirmed authenticator (`manage.py enroll_staff_totp`) get a code. A code is accepted once, and failures count toward the staff lockout (`STAFF_ADMIN_LOCKOUT_FAILURES`, `STAFF_ADMIN_LOCKOUT_SECONDS`) when `STAFF_ADMIN_LOGIN_HARDENED` is on.
-- `POST /oauth/token` refuses the code when the account is no longer staff. The `id_token` adds `amr` (`["pwd", "otp"]`), `is_staff` and `is_superuser`.
-- Each attempt is in the event log as `identity.auth.login.succeeded` or `identity.auth.login.failed` with provider `shellui_admin_sso`.
+- `POST /oauth/token` re-checks two things: the code carries `amr` with `otp`, and the account is still staff. It does not re-check the authenticator enrollment or the lockout; the code lives `OIDC_CODE_TTL_SECONDS` (60 s by default). The `id_token` adds `amr` (`["pwd", "otp"]`), `is_staff` and `is_superuser`.
+- Every refusal shows the same message, so the page does not tell a wrong password from a locked or non-staff account.
+- Each attempt is in the event log as `identity.auth.login.succeeded` or `identity.auth.login.failed` with provider `shellui_admin_sso`, unknown emails and locked accounts included. The failure reason (`unknown_account`, `locked`, `invalid_password`, `not_staff`, `no_authenticator`, `invalid_code`) is kept in the log only.
 
 Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 

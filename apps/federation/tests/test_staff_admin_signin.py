@@ -12,8 +12,10 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
+from apps.actions.models import EventLog
 from apps.authapi.models import StaffAdminGuard
 from apps.authapi.staff_totp import generate_totp_secret, totp_at
+from apps.federation import codes
 from apps.federation.parsing import parse_oidc_clients
 from apps.federation.session import COOKIE
 from apps.federation.tests.test_federation import ISSUER, _CryptoMixin
@@ -133,18 +135,40 @@ class StaffAdminSignInTests(_CryptoMixin, TestCase):
             self.assertEqual(response.status_code, 400, kwargs)
             self.assertNotIn('Location', response)
 
-    def test_repeated_failures_lock_the_account(self):
+    def _last_failure(self) -> str:
+        row = EventLog.objects.filter(data__provider='shellui_admin_sso').order_by('-id').first()
+        return row.data.get('failure_reason') if row else ''
+
+    def _assert_refused(self, response, reason):
+        self.assertContains(response, 'cannot sign in to admin', status_code=400)
+        self.assertNotIn('Location', response)
+        self.assertEqual(self._last_failure(), reason)
+
+    def test_repeated_failures_lock_the_account_with_the_same_message(self):
         for _ in range(3):
             self._post(otp='000000')
-        locked = self._post()
-        self.assertEqual(locked.status_code, 403)
-        self.assertContains(locked, 'temporarily locked', status_code=403)
+        self._assert_refused(self._post(), 'locked')
 
-    def test_non_staff_and_unenrolled_staff_are_refused(self):
+    def test_non_staff_and_unenrolled_staff_get_the_same_message(self):
         User.objects.create_user('ada', 'ada@acme.test', 'secret-pass')
-        self.assertContains(self._post(email='ada@acme.test'), 'not staff', status_code=403)
+        self._assert_refused(self._post(email='ada@acme.test'), 'not_staff')
         User.objects.create_user('bo', 'bo@acme.test', 'secret-pass', is_superuser=True)
-        self.assertContains(self._post(email='bo@acme.test'), 'no authenticator', status_code=403)
+        self._assert_refused(self._post(email='bo@acme.test'), 'no_authenticator')
+
+    def test_unknown_email_is_audited(self):
+        self._assert_refused(self._post(email='nobody@acme.test'), 'unknown_account')
+
+    def test_a_code_without_amr_is_refused_at_the_token_step(self):
+        payload = {
+            'user_id': self.staff.pk,
+            'client_id': ADMIN_CLIENT,
+            'redirect_uri': ADMIN_REDIRECT,
+            'nonce': 'nonce-admin',
+            'sid': '',
+            'code_challenge': self.challenge,
+            'auth_time': int(time.time()),
+        }
+        self.assertEqual(self._token(codes.store_code(payload)).json(), {'error': 'invalid_grant'})
 
     def test_pkce_is_required_and_prompt_none_is_refused(self):
         no_pkce = self.client.get('/oauth/authorize', self._params(code_challenge=None, code_challenge_method=None))
