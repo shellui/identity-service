@@ -60,6 +60,7 @@ class OpenIdConfigurationView(FederationView):
                     'email',
                     'email_verified',
                     'name',
+                    *(['amr', 'is_staff', 'is_superuser'] if _has_staff_admin_client() else []),
                 ],
                 'prompt_values_supported': _prompt_values(),
                 'backchannel_logout_supported': True,
@@ -91,6 +92,19 @@ def client_requires_shellui_account(client: dict | None) -> bool:
     return False
 
 
+def client_is_staff_admin(client: dict | None) -> bool:
+    """True for a Django admin sign-in client (``shellui_staff_admin``). Served in every instance role."""
+    return isinstance(client, dict) and client.get('shellui_staff_admin') is True
+
+
+def is_staff_admin_client_id(client_id: str | None) -> bool:
+    return client_is_staff_admin(_client(str(client_id or '')))
+
+
+def _has_staff_admin_client() -> bool:
+    return any(client_is_staff_admin(client) for client in getattr(settings, 'OIDC_CLIENTS', []) or [])
+
+
 @dataclass(frozen=True)
 class AuthorizeSpec:
     client: dict
@@ -103,6 +117,10 @@ class AuthorizeSpec:
     @property
     def shellui_account_required(self) -> bool:
         return client_requires_shellui_account(self.client)
+
+    @property
+    def staff_admin(self) -> bool:
+        return client_is_staff_admin(self.client)
 
 
 class AuthorizeView(FederationView):
@@ -118,9 +136,9 @@ class AuthorizeView(FederationView):
 
 def load_authorize_request(request) -> AuthorizeSpec | HttpResponse:
     """Validate an authorize query. Errors are redirects, or 400 when the client is unknown."""
-    if not is_global():
-        return HttpResponse(status=404)
     client = _client(request.GET.get('client_id'))
+    if not is_global() and not client_is_staff_admin(client):
+        return HttpResponse(status=404)
     redirect_uri = (request.GET.get('redirect_uri') or '').strip()
     if client is None or redirect_uri not in client['redirect_uris']:
         return JsonResponse({'error': 'invalid_client'}, status=400)
@@ -136,9 +154,12 @@ def load_authorize_request(request) -> AuthorizeSpec | HttpResponse:
         return _redirect_error(redirect_uri, 'invalid_request', state)
     challenge = (request.GET.get('code_challenge') or '').strip()
     method = (request.GET.get('code_challenge_method') or '').strip()
-    interactive = client_requires_shellui_account(client)
+    interactive = client_requires_shellui_account(client) or client_is_staff_admin(client)
     if challenge and method != 'S256':
         return _redirect_error(redirect_uri, 'invalid_request', state)
+    if client_is_staff_admin(client) and (not challenge or prompt == 'none'):
+        # Admin sign-in always asks for the password and the authenticator code, with PKCE.
+        return _redirect_error(redirect_uri, 'invalid_request' if not challenge else 'login_required', state)
     if not interactive and prompt != 'none':
         return _redirect_error(redirect_uri, 'interaction_required', state)
     if interactive and prompt not in {'', 'none', 'login'}:
@@ -158,6 +179,10 @@ def render_authorize(request, spec: AuthorizeSpec) -> HttpResponse:
     from apps.agents.staff import is_mcp_oauth_refused_user
     from apps.federation.oidc_login import render_login_page, render_staff_refused
 
+    if spec.staff_admin:
+        from apps.federation.staff_admin_signin import render_staff_admin_page
+
+        return render_staff_admin_page(request, spec)
     session = read_session(request)
     if spec.prompt == 'none':
         if session is None:
@@ -179,18 +204,26 @@ def render_authorize(request, spec: AuthorizeSpec) -> HttpResponse:
     return render_login_page(request, spec, signed_in=None)
 
 
-def issue_authorization_redirect(spec: AuthorizeSpec, user, sid: str, response: HttpResponse | None = None):
-    code = codes.store_code(
-        {
-            'user_id': user.pk,
-            'client_id': spec.client['client_id'],
-            'redirect_uri': spec.redirect_uri,
-            'nonce': spec.nonce,
-            'sid': sid,
-            'code_challenge': spec.challenge,
-            'auth_time': unix_now(),
-        }
-    )
+def issue_authorization_redirect(
+    spec: AuthorizeSpec,
+    user,
+    sid: str,
+    response: HttpResponse | None = None,
+    *,
+    amr: list[str] | None = None,
+):
+    payload = {
+        'user_id': user.pk,
+        'client_id': spec.client['client_id'],
+        'redirect_uri': spec.redirect_uri,
+        'nonce': spec.nonce,
+        'sid': sid,
+        'code_challenge': spec.challenge,
+        'auth_time': unix_now(),
+    }
+    if amr:
+        payload['amr'] = list(amr)
+    code = codes.store_code(payload)
     emit_authorize_succeeded(user=user, client_id=spec.client['client_id'])
     target = _with_query(spec.redirect_uri, {'code': code, 'state': spec.state})
     if response is None:
@@ -203,7 +236,7 @@ def issue_authorization_redirect(spec: AuthorizeSpec, user, sid: str, response: 
 def _prompt_values() -> list[str]:
     values = ['none']
     clients = getattr(settings, 'OIDC_CLIENTS', []) or []
-    if any(client_requires_shellui_account(client) for client in clients):
+    if any(client_requires_shellui_account(client) or client_is_staff_admin(client) for client in clients):
         values.append('login')
     return values
 
@@ -217,10 +250,10 @@ class TokenView(FederationView):
 
         if request.data.get('grant_type') == GRANT_TYPE:
             return handle_token_exchange(request)
-        if not is_global():
-            return _disabled()
         client_id, secret = _client_credentials(request)
         client = _client(client_id)
+        if not is_global() and not client_is_staff_admin(client):
+            return _disabled()
         if client is None or not _same_secret(secret, client['client_secret']):
             return Response({'error': 'invalid_client'}, status=401)
         if request.data.get('grant_type') != 'authorization_code':
@@ -237,8 +270,10 @@ class TokenView(FederationView):
         user = get_user_model().objects.filter(pk=payload['user_id'], is_active=True).first()
         if user is None:
             return Response({'error': 'invalid_grant'}, status=400)
+        if client_is_staff_admin(client) and not _staff_admin_grant_ok(user, payload):
+            return Response({'error': 'invalid_grant'}, status=400)
         try:
-            id_token = _id_token(user, client_id=client['client_id'], payload=payload)
+            id_token = _id_token(user, client=client, payload=payload)
         except Exception:
             return Response({'error': 'server_error'}, status=500)
         access = codes.store_access_token({'user_id': user.pk, 'client_id': client['client_id']})
@@ -280,12 +315,20 @@ class UserInfoView(FederationView):
         return Response(_profile(user))
 
 
-def _id_token(user, *, client_id: str, payload: dict) -> str:
+def _staff_admin_grant_ok(user, payload: dict) -> bool:
+    """The code came from the admin sign-in with a second factor, and the account is still staff."""
+    amr = payload.get('amr')
+    if not isinstance(amr, list) or 'otp' not in amr:
+        return False
+    return bool(user.is_staff or user.is_superuser)
+
+
+def _id_token(user, *, client: dict, payload: dict) -> str:
     now = unix_now()
     claims = {
         'iss': _configured_issuer(),
         'sub': str(user.pk),
-        'aud': client_id,
+        'aud': client['client_id'],
         'exp': now + int(getattr(settings, 'OIDC_ID_TOKEN_TTL_SECONDS', _ID_TOKEN_TTL)),
         'iat': now,
         'auth_time': int(payload.get('auth_time') or now),
@@ -297,6 +340,11 @@ def _id_token(user, *, client_id: str, payload: dict) -> str:
     name = (user.get_full_name() or '').strip()
     if name:
         claims['name'] = name
+    if client_is_staff_admin(client):
+        # Only admin sign-in clients see staff flags and the sign-in methods.
+        claims['amr'] = list(payload['amr'])
+        claims['is_staff'] = bool(user.is_staff)
+        claims['is_superuser'] = bool(user.is_superuser)
     return sign_rs256(claims)
 
 

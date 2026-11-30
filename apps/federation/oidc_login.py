@@ -157,6 +157,10 @@ def _login_post(request: HttpRequest) -> HttpResponse:
     loaded = load_authorize_request(request)
     if not isinstance(loaded, AuthorizeSpec):
         return loaded
+    if loaded.staff_admin:
+        from apps.federation.staff_admin_signin import staff_admin_post
+
+        return staff_admin_post(request, loaded)
     if not loaded.shellui_account_required:
         from apps.federation.provider import _redirect_error
 
