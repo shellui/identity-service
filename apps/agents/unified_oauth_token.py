@@ -83,9 +83,11 @@ def oauth_token_dispatch(request) -> JsonResponse | HttpResponse:
             if limited:
                 return limited
             return handle_cli_device_code_grant(body)
-    if is_global():
-        from apps.federation.provider import TokenView
+    from apps.federation.provider import TokenView, is_staff_admin_client_id
 
+    # Django admin sign-in clients use the OpenID token endpoint in every role.
+    staff_admin = parse_err is None and body is not None and is_staff_admin_client_id(body.get('client_id'))
+    if is_global() or staff_admin:
         return TokenView.as_view()(request)
     if is_region():
         return unified_regional_oauth_token(request)

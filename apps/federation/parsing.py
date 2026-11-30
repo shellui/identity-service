@@ -82,6 +82,13 @@ def parse_oidc_clients(raw: str | None, *, allow_http: bool) -> list[dict]:
             raise ImproperlyConfigured(
                 f'OIDC_CLIENTS[{index}].shellui_account_required must be JSON true or false.'
             )
+        staff_admin = item.get('shellui_staff_admin', False)
+        if staff_admin is not True and staff_admin is not False:
+            raise ImproperlyConfigured(f'OIDC_CLIENTS[{index}].shellui_staff_admin must be JSON true or false.')
+        if staff_admin and account_required:
+            raise ImproperlyConfigured(
+                f'OIDC_CLIENTS[{index}] cannot set both shellui_staff_admin and shellui_account_required.'
+            )
         clients.append(
             {
                 'client_id': client_id,
@@ -89,6 +96,7 @@ def parse_oidc_clients(raw: str | None, *, allow_http: bool) -> list[dict]:
                 'redirect_uris': clean_redirects,
                 'backchannel_logout_uri': logout_uri,
                 'shellui_account_required': account_required,
+                'shellui_staff_admin': staff_admin,
             }
         )
     return clients

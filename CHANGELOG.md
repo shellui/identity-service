@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.15.0] - 2026-11-30
+
+### ✨ Feature
+
+- Django admin sign-in for Shellui services. An `OIDC_CLIENTS` entry with `"shellui_staff_admin": true` gets a sign-in page that asks for the email, password and authenticator code of a staff account, every time, with S256 PKCE required and no silent sign-in. Accounts that are not staff, are locked, or have no confirmed authenticator get no code, failures count toward the staff lockout, and every refusal shows the same message. Each attempt is audited, unknown emails and locked accounts included. The `id_token` for these clients adds `amr` (`["pwd", "otp"]`), `is_staff` and `is_superuser`. The token endpoint re-checks that the code carries `otp` in `amr` and that the account is still staff. These clients work in every instance role. Other clients are unchanged. See [Instance roles](docs/instance-roles.md#django-admin-sign-in-for-services).
+
 ## [0.14.0] - 2026-11-29
 
 ### 🚨 Changed
