@@ -106,6 +106,7 @@ class DockerEntrypointTests(SimpleTestCase):
             'SQLITE_PATH': str(self.tmp / 'data' / 'db.sqlite3'),
             'APP_USER': 'appuser',
             'HOME': str(self.tmp),
+            'WORKER_MODE_MARKER': str(self.tmp / 'worker-mode'),
         }
 
     def _env(self, **extra):
@@ -209,6 +210,57 @@ class DockerEntrypointTests(SimpleTestCase):
         self.assertIn('did not stop, sending SIGKILL', stderr)
         self.assertIn('entrypoint: stopped', stderr)
 
+
+    def test_web_stop_uses_default_grace_when_STOP_GRACE_SECONDS_is_invalid(self):
+        for value in ('10s', '12abc', '15 ', '0', '99999999999999999999'):
+            with self.subTest(STOP_GRACE_SECONDS=value):
+                if self.log.exists():
+                    self.log.write_text('')
+                proc = subprocess.Popen(
+                    ['bash', str(ENTRYPOINT)],
+                    env=self._env(
+                        REDIS_URL='redis://redis:6379/0',
+                        STUB_IGNORE_TERM='1',
+                        STOP_GRACE_SECONDS=value,
+                    ),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                )
+                try:
+                    self.assertTrue(
+                        self.wait_for(lambda: self.started('gunicorn') and self.started('celery')),
+                        self.calls(),
+                    )
+                    time.sleep(0.3)
+                    proc.send_signal(signal.SIGTERM)
+                    try:
+                        _, stderr = proc.communicate(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        # Still within the default grace, so the entrypoint has not SIGKILLed yet.
+                        # Kill the process group: stubs that ignore SIGTERM would otherwise
+                        # keep the pipes open after we kill only the entrypoint.
+                        os.killpg(proc.pid, signal.SIGKILL)
+                        _, stderr = proc.communicate()
+                        self.assertIn(
+                            'waiting up to 8s for processes to stop',
+                            stderr,
+                        )
+                        self.assertNotIn('did not stop, sending SIGKILL', stderr)
+                    else:
+                        self.fail(
+                            f'entrypoint exited too soon for STOP_GRACE_SECONDS={value!r}; '
+                            f'stderr={stderr}'
+                        )
+                finally:
+                    if proc.poll() is None:
+                        try:
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            proc.kill()
+                        proc.communicate()
+
     def test_web_exits_when_the_scheduler_dies(self):
         result = self.run_entrypoint(REDIS_URL='redis://redis:6379/0', STUB_CELERY_EXIT='3')
         self.assertEqual(result.returncode, 3, result.stderr)
@@ -306,6 +358,7 @@ class DockerEntrypointTests(SimpleTestCase):
         self.assertFalse(self.started('gunicorn'))
         self.assertFalse(self.started('python'), 'worker mode leaves migrations to the web container')
         self.assertIn('a process exited', result.stderr)
+        self.assertTrue((self.tmp / 'worker-mode').is_file())
 
     def test_worker_mode_exits_when_beat_dies(self):
         result = self.run_entrypoint('worker', REDIS_URL='redis://redis:6379/0', STUB_CELERY_BEAT_EXIT='3')

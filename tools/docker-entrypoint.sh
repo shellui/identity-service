@@ -123,7 +123,9 @@ gunicorn_cmd() {
 }
 
 # Marker read by tools/healthcheck.py: worker mode has no HTTP server.
-WORKER_MODE_MARKER="/tmp/identity-worker-mode"
+if [ -z "${WORKER_MODE_MARKER-}" ]; then
+  WORKER_MODE_MARKER="/tmp/identity-worker-mode"
+fi
 
 worker_cmd() {
   # One worker process with a small thread pool. Threads keep memory low: a purge run
@@ -181,9 +183,11 @@ stop_children() {
 reap_or_kill() {
   local grace=8
   # Optional test hook (plain expansion, not a documented setting).
-  if [ -n "${STOP_GRACE_SECONDS-}" ]; then
+  # 1-4 digit positive integers only (1-9999); anything else keeps the default.
+  if [[ "${STOP_GRACE_SECONDS-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
     grace="${STOP_GRACE_SECONDS}"
   fi
+  log "waiting up to ${grace}s for processes to stop"
   local pid still
   local deadline=$((SECONDS + grace))
   while true; do
