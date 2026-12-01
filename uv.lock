@@ -486,7 +486,7 @@ wheels = [
 
 [[package]]
 name = "identity-service"
-version = "0.15.1"
+version = "0.15.2"
 source = { virtual = "." }
 dependencies = [
     { name = "celery" },
@@ -535,7 +535,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.2.0" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "sentry-sdk", specifier = "==2.77.0" },
-    { name = "shellui-django", extras = ["mcp", "otel"], specifier = "==0.9.0" },
+    { name = "shellui-django", extras = ["mcp", "otel"], specifier = "==0.10.1" },
     { name = "whitenoise", specifier = "==6.12.0" },
 ]
 
@@ -1277,15 +1277,15 @@ wheels = [
 
 [[package]]
 name = "shellui-django"
-version = "0.9.0"
+version = "0.10.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "djangorestframework" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/59/9b/6920f9e8ff204d9a461fb38896a1ca31f717bf0d2e7a690dae6572775042/shellui_django-0.9.0.tar.gz", hash = "sha256:4844296bce30cd7ed8f0be0790cdafa788a1bc1740b86200b723d0f59467be02", size = 84721, upload-time = "2026-11-28T07:08:12.424Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1d/cb/a97c242368a7c3dbd8abf5fd228055c3c5edb21758c521147f68909816ef/shellui_django-0.10.1.tar.gz", hash = "sha256:4b4dc48fc347ebcf289d5d026893564d2ea3a6dddd988c6e5fa511cc31f722cf", size = 94570, upload-time = "2026-12-01T15:15:56.856Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/ae/6ee154a5729432fbedfed3236f77e27e9d56bd6a62c1b0c0e61e399b1d5d/shellui_django-0.9.0-py3-none-any.whl", hash = "sha256:7e3e8de7675d09915d68c893875b411bd1f3b12df14896ba49c84e20f95d66b2", size = 62204, upload-time = "2026-11-28T07:08:10.975Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/ea/0fa2e38051dbbee50e4f9740ec880dda2ca856b0fa6872aa4032c0140bc2/shellui_django-0.10.1-py3-none-any.whl", hash = "sha256:a1890e06c0f9f476773e1eaafa204d3cc0e23346e4bd106fceca8f3adcb5d58c", size = 71635, upload-time = "2026-12-01T15:15:55.647Z" },
 ]
 
 [package.optional-dependencies]
