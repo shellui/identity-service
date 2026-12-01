@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.15.2] - 2026-12-01
+
+### 🏗 Chore
+
+- `shellui-django` 0.10.1 (was 0.9.0). Identity does not install `shellui_django.admin_sso`, so there is no new migration.
+- Tests cover the worker-mode healthcheck marker, its `WORKER_MODE_MARKER` override and the celery PID 1 fallback, and no longer write the default marker path.
+
+### 📚 Documentation
+
+- Links to `PUBLISH.md` in the docs are relative.
+
 ## [0.15.1] - 2026-11-30
 
 ### 🐛 Bug Fixes
