@@ -21,11 +21,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
-## [Unreleased]
+## [0.16.1] - 2026-12-02
 
 ### 🛠 Improvements
 
-- OAuth sign-in no longer asks the provider for the user profile twice. The code exchange used to load it and discard it before the real profile load, which added two extra GitHub API calls (`/user` and `/user/emails`, about 0.6 s) to every GitHub sign-in callback.
+- GitHub sign-in callback makes fewer outbound GitHub calls (userinfo fetched once).
 
 ## [0.16.0] - 2026-12-02
 
