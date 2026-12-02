@@ -28,13 +28,13 @@ A confidential client whose `redirect_uris` include a path `/oauth/mcp/signin/co
 | `GET` or `POST /oauth/userinfo` | Profile for the opaque access token |
 | `GET /.well-known/jwks.json` | Signing keys, the same document API tokens use |
 
-`id_token` and userinfo carry `sub`, `email`, and `email_verified`. `email_verified` is the boolean `true` only after a completed sign-in that proved the address (a magic link, or a provider that reported the address as verified). The tokens do not carry `is_staff` or `is_superuser`. API access tokens issued in this role also carry `sub` (the same value as the `id_token`) and `email_verified`, which the dashboard reads before it lets an owner create a company.
+`id_token` and userinfo carry `sub`, `email`, and `email_verified`. `email_verified` is the boolean `true` only after a completed sign-in that proved the address (a magic link, or a provider that reported the address as verified). The tokens do not carry `is_staff` or `is_superuser`, except for [Django admin sign-in clients](#django-admin-sign-in-for-services). API access tokens issued in this role also carry `sub` (the same value as the `id_token`) and `email_verified`, which the dashboard reads before it lets an owner create a company.
 
 A successful sign-in on the provider sets a host-only cookie, `shellui_op_session`, on the path `/oauth/`. It is not the Django session cookie. `POST /api/v1/logout` sends a [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) token to each client's `backchannel_logout_uri`.
 
 ### Clients
 
-`OIDC_CLIENTS` is a JSON list. Each object has `client_id`, `client_secret`, `redirect_uris`, and an optional `backchannel_logout_uri`. Optional `shellui_account_required` (JSON true or false) forces the sign-in page. A redirect path of `/oauth/mcp/signin/complete` does the same, which is how the dev stack registers ai-service global. Redirect and logout URLs must be `https` (`http` is accepted when `DEBUG=true`). An empty list means authorize rejects every client.
+`OIDC_CLIENTS` is a JSON list. Each object has `client_id`, `client_secret`, `redirect_uris`, and an optional `backchannel_logout_uri`. Optional `shellui_account_required` (JSON true or false) forces the sign-in page. Optional `shellui_staff_admin` (JSON true or false) marks a Django admin sign-in client, see below. A client cannot set both. A redirect path of `/oauth/mcp/signin/complete` does the same, which is how the dev stack registers ai-service global. Redirect and logout URLs must be `https` (`http` is accepted when `DEBUG=true`). An empty list means authorize rejects every client.
 
 ```json
 [
@@ -69,6 +69,30 @@ These webhook events are registered on every deployment and emitted only when th
 - `identity.federation.backchannel_logout.sent`
 
 Payloads do not include tokens, authorization codes, or sign-in links.
+
+### Django admin sign-in for services
+
+Shellui services (saas, email, hosting, storage, ai) show **Connect with Shellui** on their Django admin sign-in page, through `shellui_django.admin_sso` 0.10.0 and later. Each service is one client in `OIDC_CLIENTS` with `"shellui_staff_admin": true`, its own secret, and its callback `https://<service host>/admin/sso/callback/`:
+
+```json
+{
+  "client_id": "saas-admin",
+  "client_secret": "replace-me",
+  "redirect_uris": ["https://saas.example.com/admin/sso/callback/"],
+  "shellui_staff_admin": true
+}
+```
+
+These clients work in every instance role, standalone and region included. The other clients keep the rules above.
+
+- `GET /oauth/authorize` needs S256 PKCE, `state` and `nonce`. `prompt=none` returns `login_required`, so there is no silent sign-in.
+- The page asks for the email, password and authenticator code every time. It does not read or set `shellui_op_session`.
+- Only `is_staff` or `is_superuser` accounts with a confirmed authenticator (`manage.py enroll_staff_totp`) get a code. A code is accepted once, and failures count toward the staff lockout (`STAFF_ADMIN_LOCKOUT_FAILURES`, `STAFF_ADMIN_LOCKOUT_SECONDS`) when `STAFF_ADMIN_LOGIN_HARDENED` is on.
+- `POST /oauth/token` re-checks two things: the code carries `amr` with `otp`, and the account is still staff. It does not re-check the authenticator enrollment or the lockout; the code lives `OIDC_CODE_TTL_SECONDS` (60 s by default). The `id_token` adds `amr` (`["pwd", "otp"]`), `is_staff` and `is_superuser`.
+- Every refusal shows the same message, so the page does not tell a wrong password from a locked or non-staff account.
+- Each attempt is in the event log as `identity.auth.login.succeeded` or `identity.auth.login.failed` with provider `shellui_admin_sso`, unknown emails and locked accounts included. The failure reason (`unknown_account`, `locked`, `invalid_password`, `not_staff`, `no_authenticator`, `invalid_code`) is kept in the log only.
+
+Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 
 ## Relying party (`region`)
 

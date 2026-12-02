@@ -267,6 +267,7 @@ class ProviderTests(_CryptoMixin, TestCase):
         self.assertEqual(claims['nonce'], 'nonce-1')
         self.assertNotIn('is_staff', claims)
         self.assertNotIn('is_superuser', claims)
+        self.assertNotIn('amr', claims)
         userinfo = self.client.get(
             '/oauth/userinfo',
             HTTP_AUTHORIZATION=f"Bearer {token_response.json()['access_token']}",

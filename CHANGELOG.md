@@ -30,13 +30,41 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### Upgrade notes
 
 - The shared company membership check (`_required_company_from_request`) now refuses disabled members on every endpoint that uses it (22 call sites, including `GET`, `PUT`, and `DELETE /api/v1/preferences`). A member whose company access has been turned off used to be accepted on those routes and now gets 403.
-- When the process starts with `DEBUG=false`, Django staff sign-in at `/admin/login/` requires a confirmed authenticator and locks the account after repeated failures. Every page under `/admin/` also needs a session that signed in with a verified code: any other staff session (one that existed before this release, or one created another way) is signed out and sent to the sign-in page. Sign everyone in again once after you deploy. A process that starts with `DEBUG=true` still asks for the password only. `STAFF_ADMIN_LOGIN_HARDENED` overrides that.
-- Enroll with `python manage.py enroll_staff_totp <username> --show-secret` (or `--show-uri`), add the secret to an authenticator app, then confirm with `--code`. The command prints nothing secret unless you pass `--show-secret` or `--show-uri`, and only for an unconfirmed secret. `--rotate` replaces a secret. Defaults are `STAFF_ADMIN_LOCKOUT_FAILURES=5` and `STAFF_ADMIN_LOCKOUT_SECONDS=900`. See [Security hardening](docs/security-hardening.md#django-admin-staff-sign-in).
-- Staff TOTP secrets are encrypted in the database. The key is `STAFF_TOTP_ENCRYPTION_KEY` (a Fernet key) when set, and otherwise derived from `SECRET_KEY`. If you rotate `SECRET_KEY`, keep the old one in `SECRET_KEY_FALLBACKS`, or re-enroll the staff accounts.
-- An MCP agent access token is accepted as a bearer only on `POST /mcp`. Company admin HTTP routes require an access token whose audience is `JWT_AUDIENCE`. A refresh token is not a bearer, including after its session is revoked. On `/mcp`, the call runs as the creating user and keeps that user's company role.
+
+## [0.15.2] - 2026-12-01
+
+### 🏗 Chore
+
+- `shellui-django` 0.10.1 (was 0.9.0). Identity does not install `shellui_django.admin_sso`, so there is no new migration.
+- Tests cover the worker-mode healthcheck marker, its `WORKER_MODE_MARKER` override and the celery PID 1 fallback, and no longer write the default marker path.
+
+### 📚 Documentation
+
+- Links to `PUBLISH.md` in the docs are relative.
+
+## [0.15.1] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- Local compose sets `stop_grace_period: 45s` on the service containers so `docker compose stop` outlasts the 8-second entrypoint stop grace. `STOP_GRACE_SECONDS` accepts a 1-4 digit positive integer (1-9999); 0 or any other value keeps that 8-second default. The worker-mode marker path can be overridden in tests.
+
+## [0.15.0] - 2026-11-30
+
+### ✨ Feature
+
+- Django admin sign-in for Shellui services. An `OIDC_CLIENTS` entry with `"shellui_staff_admin": true` gets a sign-in page that asks for the email, password and authenticator code of a staff account, every time, with S256 PKCE required and no silent sign-in. Accounts that are not staff, are locked, or have no confirmed authenticator get no code, failures count toward the staff lockout, and every refusal shows the same message. Each attempt is audited, unknown emails and locked accounts included. The `id_token` for these clients adds `amr` (`["pwd", "otp"]`), `is_staff` and `is_superuser`. The token endpoint re-checks that the code carries `otp` in `amr` and that the account is still staff. These clients work in every instance role. Other clients are unchanged. See [Instance roles](docs/instance-roles.md#django-admin-sign-in-for-services).
+
+## [0.14.0] - 2026-11-29
 
 ### 🚨 Changed
 
+- Request fields that name a destination are marked `x-mcp-destination` in the OpenAPI schema and the MCP tool schemas: the action rule `url`, invitation `email` and `app_url`, OAuth redirect `base_url`, `allowed_email_domains` and `desktop_redirect_schemes`. The gateway reads the marker to show those values first and in full on the approval prompt. No request or response changes. Needs `shellui-django` 0.9.0.
+- The contract test fails when a new write-tool argument named like a destination (`*url`, `*uri`, `*host`, `*email`, `*domain`, `*origin`, `redirect*`, `callback*`) is neither marked `x-mcp-destination` nor on a short allow-list, and the tools now declare `destinations_declared` so the approval prompt does not warn about them. No request or response changes.
+- An agent cannot change the URL of an existing webhook rule. `identity_update_action_rules` with a `url` that differs from the rule's current one returns 403 `agent_cannot_change_webhook_url` in every mode and after approval, because the rule keeps its signing secret and authorization header and would send later events to the new address. Sending the current URL is not a change, and a person using the dashboard is unchanged.
+- An agent can still propose a webhook, but `identity_create_action_rules` always needs a person's approval, including in Full mode. The approval page shows the destination URL. Until someone approves, no rule is created.
+- The approval line for a new webhook (direct `/mcp`) reads `Create a webhook for <event_type> that posts to <host>: <url>`: the event type and the real destination host come first, then the full URL, so a long description or a padded URL cannot push the destination out of view. The line is built from the `body` the call forwards, never from a top-level `url` or `event_type` placed beside it. Any `user:pass@` part is shown as `***@`, control and non-printing characters are dropped, and a non-ASCII host is shown in its `xn--` form.
+- An agent's webhook URL and description are checked before any approval exists. A call is refused at once, with no approval row, when the URL has `user:pass@` before the host, a host with non-ASCII characters (a lookalike such as a Cyrillic letter in a familiar name; the ASCII `xn--` form is accepted), or is over 2048 characters, when the description is over 500 characters, when the URL holds a control or format character (a newline, a zero-width character, a right-to-left override), when the description holds one other than a line break or tab, or when the arguments fail the same field validation the REST route applies. The error names `agent_webhook_value_refused` or `invalid_webhook_arguments`. The same checks run again on the REST handler for an agent bearer. A person using the dashboard is unchanged.
+- An agent cannot change the `event_type` of an existing webhook rule. It returns 403 `agent_cannot_change_webhook_event_type` in every mode and after approval, because the rule keeps its URL and secret and would send different events there. Sending the current event type is not a change. A person is unchanged.
 - `is_company_admin` is a privileged user_metadata key, like `is_staff` and `is_company_owner`. A client cannot set it through a metadata merge. GET `/api/v1/user` and the admin user payloads always overwrite it to `false`, so a value left in the cache cannot appear in those responses. Identity does not issue a company-admin role today.
 - The signed revocation snapshot (`GET /api/v1/mcp/internal/mcp-revocations`) carries `creator_status` on each agent row that has a creator: `owner`, `member` or `gone`. It is the creator's standing in the company right now (an owner is in `Company.owners` and has enabled access; `gone` means the membership was removed or disabled, or the account is inactive). Services read a personal agent's role from it on every poll, so a promotion, demotion or removal applies within the 30 second cache and no token has to expire. The field is left out for global agents and agents with no creator, and it is part of `revocation_policy_version`.
 - An agent whose creator is `gone` stops working everywhere: its id is added to `revoked_agent_ids` (so storage, hosting, email and ai refuse it), identity's own `/mcp` refuses it, downstream token minting refuses it, and its refresh sessions are revoked on the next refresh. If the person regains access, an agent whose refresh sessions were revoked needs to be connected again; a personal token works again as soon as access returns.
@@ -50,8 +78,19 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 - A downstream token minted for ai-service carries `mcp_gateway_delegated` as `{"action": "<tool name>", "exp": <unix seconds>}` only when the signed mint request names the approved tool. The grant `exp` is the signed request's `exp`, capped at 60 seconds from the mint. A claim that is not exactly `{action, exp}` with a plain string action and an integer, unexpired `exp` is refused with a 400. The `true` value is no longer issued, since `shellui-django` 0.6 and later ignore it.
 - User token exchange refuses `is_global_staff` the same way it refuses `is_staff` and `is_superuser`.
 - Django staff sign-in uses a per-account lockout and a TOTP authenticator when `DEBUG` is false. An accepted code cannot be used again: the last accepted 30 second step is stored (`totp_last_step`, created by migration `0022`) and a code at or below it is refused.
-- `shellui-django` 0.8.0 with Django 6.1.3, Django REST framework 3.18.3 and drf-spectacular 0.30.0. The shellui-django pins are exact, so these move together.
+- `shellui-django` 0.9.0 with Django 6.1.3, Django REST framework 3.18.3 and drf-spectacular 0.30.0. The shellui-django pins are exact, so these move together.
 - gunicorn 27.0.1. A request whose `Transfer-Encoding` does not end with `chunked` (for example `identity` alone) now gets HTTP 400. No gunicorn setting changed.
+
+### Upgrade notes
+
+- When the process starts with `DEBUG=false`, Django staff sign-in at `/admin/login/` requires a confirmed authenticator and locks the account after repeated failures. Every page under `/admin/` also needs a session that signed in with a verified code: any other staff session (one that existed before this release, or one created another way) is signed out and sent to the sign-in page. Sign everyone in again once after you deploy. A process that starts with `DEBUG=true` still asks for the password only. `STAFF_ADMIN_LOGIN_HARDENED` overrides that.
+- Enroll with `python manage.py enroll_staff_totp <username> --show-secret` (or `--show-uri`), add the secret to an authenticator app, then confirm with `--code`. The command prints nothing secret unless you pass `--show-secret` or `--show-uri`, and only for an unconfirmed secret. `--rotate` replaces a secret. Defaults are `STAFF_ADMIN_LOCKOUT_FAILURES=5` and `STAFF_ADMIN_LOCKOUT_SECONDS=900`. See [Security hardening](docs/security-hardening.md#django-admin-staff-sign-in).
+- Staff TOTP secrets are encrypted in the database. The key is `STAFF_TOTP_ENCRYPTION_KEY` (a Fernet key) when set, and otherwise derived from `SECRET_KEY`. If you rotate `SECRET_KEY`, keep the old one in `SECRET_KEY_FALLBACKS`, or re-enroll the staff accounts.
+- An MCP agent access token is accepted as a bearer only on `POST /mcp`. Company admin HTTP routes require an access token whose audience is `JWT_AUDIENCE`. A refresh token is not a bearer, including after its session is revoked. On `/mcp`, the call runs as the creating user and keeps that user's company role.
+
+### 🐛 Bug Fixes
+
+- Revoking and deleting an invitation no longer fail with a 500 on PostgreSQL. The row lock joined the nullable `invited_by` column, and PostgreSQL refuses `FOR UPDATE` on the nullable side of an outer join. The lock now covers only the invitation row (`select_for_update(of=('self',))`). SQLite ignores row locks, so tests there never showed it.
 
 ### 🔒 Security
 
@@ -61,6 +100,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### 🏗 Chore
 
+- The `test_migration_0014_oidc*` tests build their audit table from Django's column types instead of SQLite-only SQL, and CI now runs them, with a new invitation row lock test, against PostgreSQL in the row lock regression step.
 - Node.js 26, the current LTS, for the image build stage and CI.
 - GitHub Actions: actions/checkout v7, actions/setup-node v7, astral-sh/setup-uv v10.4.0, docker/build-push-action v7, docker/login-action v4, docker/metadata-action v6, docker/setup-buildx-action v4, docker/setup-qemu-action v4, peter-evans/dockerhub-description v5.0.0.
 - Python dependencies: django-allauth 65.23.0, drf-spectacular 0.30.0, python-dotenv 1.2.4, requests 2.34.2, sentry-sdk 2.77.0, psycopg 3.3.9, cryptography 50.0.2, django-scim2 0.24.0, redis 8.2.0, celery 5.7.0.

@@ -65,6 +65,7 @@ services:
     depends_on:
       - redis
     restart: unless-stopped
+    stop_grace_period: 45s
 
   redis:
     image: redis:8-alpine
@@ -87,6 +88,7 @@ services:
   #   depends_on:
   #     - redis
   #   restart: unless-stopped
+  #   stop_grace_period: 45s
 
 volumes:
   identity-service-data:

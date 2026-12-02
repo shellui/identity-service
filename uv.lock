@@ -486,7 +486,7 @@ wheels = [
 
 [[package]]
 name = "identity-service"
-version = "0.13.6"
+version = "0.15.2"
 source = { virtual = "." }
 dependencies = [
     { name = "celery" },
@@ -535,7 +535,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.2.0" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "sentry-sdk", specifier = "==2.77.0" },
-    { name = "shellui-django", extras = ["mcp", "otel"], specifier = "==0.8.0" },
+    { name = "shellui-django", extras = ["mcp", "otel"], specifier = "==0.10.1" },
     { name = "whitenoise", specifier = "==6.12.0" },
 ]
 
@@ -1277,21 +1277,22 @@ wheels = [
 
 [[package]]
 name = "shellui-django"
-version = "0.8.0"
+version = "0.10.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "djangorestframework" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e1/e1/f15c48a3b64b3ea789f3e1bf79f8f13596b526ffde0db2b0f182f44969d6/shellui_django-0.8.0.tar.gz", hash = "sha256:a6ee6f3b486da04329b3a0dd39ad63937123907d86cd13f5682a9501a9959adb", size = 68412, upload-time = "2026-11-27T06:02:47.028Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1d/cb/a97c242368a7c3dbd8abf5fd228055c3c5edb21758c521147f68909816ef/shellui_django-0.10.1.tar.gz", hash = "sha256:4b4dc48fc347ebcf289d5d026893564d2ea3a6dddd988c6e5fa511cc31f722cf", size = 94570, upload-time = "2026-12-01T15:15:56.856Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/f8/581179f81caa0e590ea5381654eab61d5e5f0b114e022cd232d6a7789891/shellui_django-0.8.0-py3-none-any.whl", hash = "sha256:d8da546d0841f93b4b7735a72b115e7ffc23eab326d62678cdee1b8edbedc79f", size = 53115, upload-time = "2026-11-27T06:02:45.775Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/ea/0fa2e38051dbbee50e4f9740ec880dda2ca856b0fa6872aa4032c0140bc2/shellui_django-0.10.1-py3-none-any.whl", hash = "sha256:a1890e06c0f9f476773e1eaafa204d3cc0e23346e4bd106fceca8f3adcb5d58c", size = 71635, upload-time = "2026-12-01T15:15:55.647Z" },
 ]
 
 [package.optional-dependencies]
 mcp = [
     { name = "cryptography" },
     { name = "djangorestframework-simplejwt" },
+    { name = "drf-spectacular" },
     { name = "pyjwt" },
     { name = "requests" },
 ]
