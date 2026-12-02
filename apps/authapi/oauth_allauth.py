@@ -143,7 +143,13 @@ def exchange_allauth_code(
     social_app: SocialApp,
     redirect_uri: str,
     pkce_code_verifier: str | None = None,
+    fetch_userinfo: bool = True,
 ) -> tuple[Any, dict[str, Any]]:
+    """Exchange the code for tokens and, unless ``fetch_userinfo`` is false, load the profile.
+
+    Callers that load the profile themselves skip it here: ``complete_login`` calls the
+    provider's userinfo endpoints (for GitHub, ``/user`` and ``/user/emails``) every time.
+    """
     bind_oauth_social_app(request, social_app)
     with oauth_allauth_request(request, social_app=social_app):
         oauth2_adapter = get_identity_oauth2_adapter(
@@ -174,6 +180,8 @@ def exchange_allauth_code(
             client,
             pkce_code_verifier=pkce_code_verifier,
         )
+        if not fetch_userinfo:
+            return None, access_token_data
         token = oauth2_adapter.parse_token(access_token_data)
         try:
             sociallogin = oauth2_adapter.complete_login(
