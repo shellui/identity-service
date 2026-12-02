@@ -263,11 +263,13 @@ def exchange_code_for_token(
         company_oauth_client_id=company_oauth_client_id,
     )
     social_app = get_social_app_for_client(resolved)
+    # `fetch_provider_userinfo` loads the profile next, so skip a second round of userinfo calls here.
     _sociallogin, data = exchange_allauth_code(
         request,
         social_app=social_app,
         redirect_uri=redirect_uri,
         pkce_code_verifier=pkce_code_verifier,
+        fetch_userinfo=False,
     )
     access_token = data.get('access_token')
     if not access_token:
