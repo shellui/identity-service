@@ -329,6 +329,7 @@ def _sections(value, *, label: str) -> list[dict]:
         raise OverlayValidationError(f'{label} can include at most {MAX_SECTIONS} entries.')
     cleaned: list[dict] = []
     seen: set[str] = set()
+    placed: set[str] = set()
     for index, entry in enumerate(value):
         name = f'{label}[{index}]'
         if not isinstance(entry, dict):
@@ -344,13 +345,17 @@ def _sections(value, *, label: str) -> list[dict]:
         if section_id in seen:
             raise OverlayValidationError(f'{name}.id is a duplicate.')
         seen.add(section_id)
+        paths = _string_list(entry['paths'], label=f'{name}.paths', max_items=MAX_SECTION_PATHS, allow_reserved=True)
+        # An item sits in one section. The shell shows it in the first one that lists it.
+        repeated = next((path for path in paths if path in placed), None)
+        if repeated is not None:
+            raise OverlayValidationError(f'{name}.paths lists "{_shown(repeated)}", which is in another section.')
+        placed.update(paths)
         cleaned.append(
             {
                 'id': section_id,
                 'title': _title(entry['title'], label=f'{name}.title', limit=MAX_SECTION_TITLE_LENGTH),
-                'paths': _string_list(
-                    entry['paths'], label=f'{name}.paths', max_items=MAX_SECTION_PATHS, allow_reserved=True
-                ),
+                'paths': paths,
             }
         )
     return cleaned
