@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.agents.models import Agent, McpCallLog, PersonalAgentCredential
-from apps.agents.mcp_resources import company_mcp_resource_url, global_mcp_url, mcp_enabled_for_company
+from apps.agents.mcp_resources import company_mcp_resource_url, global_mcp_url
 from apps.agents.mcp_setup_session_ttl import session_allow_ttl_bound_seconds
 from apps.agents.mcp_setup_session_ttl import session_ttl_seconds as mcp_default_approval_session_ttl_seconds
 from apps.agents.permissions import require_company_member
@@ -118,11 +118,13 @@ class PersonalMcpStatusView(APIView):
         if err:
             return err
         url = company_mcp_resource_url(company.id)
+        company_mcp_enabled = bool(company.mcp_enabled)
         setup_active, setup_expires_at_unix = _setup_from_access_token(request, company)
         lo, hi = session_allow_ttl_bound_seconds()
         payload = {
-            'mcp_enabled': bool(url),
-            'mcp_url': url,
+            'mcp_enabled': bool(url) and company_mcp_enabled,
+            'company_mcp_enabled': company_mcp_enabled,
+            'mcp_url': url if company_mcp_enabled else None,
             'global_mcp_url': global_mcp_url(),
             'approval_session_ttl_seconds': mcp_default_approval_session_ttl_seconds(),
             'setup_session_ttl_min_seconds': lo,
@@ -186,8 +188,10 @@ class PersonalAgentTokenCreateView(APIView):
         user, company, err = require_company_member(request)
         if err:
             return err
-        if not mcp_enabled_for_company(company.id):
-            return Response({'error': 'MCP is not enabled for this company.'}, status=status.HTTP_404_NOT_FOUND)
+        if company_mcp_resource_url(company.id) is None:
+            return Response({'error': 'mcp_not_configured'}, status=status.HTTP_404_NOT_FOUND)
+        if not company.mcp_enabled:
+            return Response({'error': 'mcp_disabled'}, status=status.HTTP_403_FORBIDDEN)
         serializer = PersonalAgentTokenCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

@@ -107,6 +107,16 @@ class CompanyViewSet(
 
             return _agent_cannot_change_signin_or_credentials_response(request)
 
+        if is_agent_request(request) and 'mcp_enabled' in validated:
+            if bool(validated['mcp_enabled']) != bool(company.mcp_enabled):
+                return Response(
+                    {
+                        'error': 'Agents cannot change whether MCP is enabled.',
+                        'error_code': 'agent_cannot_change_mcp_enabled',
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         if 'owner_ids' in validated and not validated['owner_ids']:
             return Response(
                 {
@@ -132,6 +142,9 @@ class CompanyViewSet(
         if 'allow_desktop_dev_scheme' in validated:
             company.allow_desktop_dev_scheme = validated['allow_desktop_dev_scheme']
             update_fields.append('allow_desktop_dev_scheme')
+        if 'mcp_enabled' in validated:
+            company.mcp_enabled = validated['mcp_enabled']
+            update_fields.append('mcp_enabled')
         if update_fields:
             company.save(update_fields=update_fields)
 

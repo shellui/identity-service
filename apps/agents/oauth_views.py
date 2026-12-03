@@ -28,6 +28,7 @@ from apps.agents.oauth_redirect import normalize_mcp_redirect_uris
 from apps.agents.oauth_request_body import parse_oauth_post_body, redirect_uris_from_body
 from apps.agents.oauth_token_dispatch import handle_mcp_token_request
 from apps.agents.mcp_copy import copy_for
+from apps.agents.mcp_resources import company_allows_mcp
 from apps.agents.mcp_signin import (
     AuthorizeError,
     approval_redirect,
@@ -185,6 +186,8 @@ def mcp_authorize(request):
         return render_message(request, copy['staff_refused'], 403, user=user)
     if parsed.company is None:
         return render_error(request, 'unknown_company', 404, user=user)
+    if not company_allows_mcp(parsed.company.id):
+        return render_error(request, 'mcp_disabled', 403, user=user)
     if not _mcp_company_registration_allowed(parsed.company):
         return render_error(request, 'registration_disabled', 403, user=user)
     from apps.authapi.identity_session import (

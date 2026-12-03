@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### ✨ Feature
+
+- Company owners can turn MCP off for a company (`Company.mcp_enabled`, default on). `GET /api/v1/mcp/personal/status` now also returns `company_mcp_enabled`. When the flag is off, authorize, token, device, exchange, and downstream token requests return `{"error": "mcp_disabled"}`. ai-service can read the flag at `GET /api/v1/mcp/internal/company-mcp-status`. The migration only adds the column and leaves existing companies enabled.
+
 ## [0.16.1] - 2026-12-02
 
 ### 🛠 Improvements

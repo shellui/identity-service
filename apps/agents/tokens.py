@@ -12,6 +12,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.agents.global_revocation import global_agent_exchange_blocked
 from apps.agents.models import Agent, AgentRefreshSession
+from apps.agents.mcp_resources import McpDisabled, company_allows_mcp
 from apps.agents.mcp_resources import normalize_mcp_resource as normalize_resource_indicator
 from apps.agents.mcp_resources import resource_company_id
 from apps.agents.scope import (
@@ -165,6 +166,9 @@ def encode_access_token(
     ga = getattr(agent, 'global_agent_id', None)
     if ga is not None and global_agent_exchange_blocked(ga):
         raise ValueError('Global agent is revoked.')
+    company_id = getattr(agent, 'company_id', None)
+    if company_id is not None and not company_allows_mcp(company_id):
+        raise McpDisabled()
     claims = build_agent_access_token(
         agent,
         resource=resource,
