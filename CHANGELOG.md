@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### ✨ Feature
+
+- The navigation overlay accepts an optional `pinnedPaths` list (at most 100 paths, same rules as `hiddenPaths`): the installed apps a person keeps in the sidebar. A document without it is unchanged. The contract schema matches the one in shellui/shellui.
+
 ## [0.16.1] - 2026-12-02
 
 ### 🛠 Improvements

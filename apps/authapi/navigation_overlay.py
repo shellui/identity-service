@@ -38,6 +38,7 @@ MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_INSTALLED_APPS = 100
 MAX_ORDER_ENTRIES = 200
 MAX_HIDDEN_PATHS = 200
+MAX_PINNED_PATHS = 100
 MAX_URL_LENGTH = 2048
 MAX_NAME_LENGTH = 120
 MAX_ID_LENGTH = 64
@@ -55,7 +56,7 @@ RESERVED_PATH_SEGMENTS = frozenset(
     {'admin', '__settings', 'legal', 'files', 'login', 'marketplace', 'settings'}
 )
 
-TOP_LEVEL_KEYS = frozenset({'version', 'installedApps', 'order', 'hiddenPaths', 'updatedAt'})
+TOP_LEVEL_KEYS = frozenset({'version', 'installedApps', 'order', 'hiddenPaths', 'pinnedPaths', 'updatedAt'})
 APP_REQUIRED_KEYS = frozenset(
     {'id', 'name', 'origin', 'url', 'path', 'thirdParty', 'capabilities', 'installedAt', 'updatedAt'}
 )
@@ -410,6 +411,11 @@ def validate_navigation_overlay(data) -> dict:
         'order': _string_list(data.get('order'), label='order', max_items=MAX_ORDER_ENTRIES, allow_reserved=True),
         'hiddenPaths': hidden,
     }
+    # Optional. A document without it shows every installed app.
+    if 'pinnedPaths' in data:
+        document['pinnedPaths'] = _string_list(
+            data.get('pinnedPaths'), label='pinnedPaths', max_items=MAX_PINNED_PATHS, allow_reserved=False
+        )
     if 'updatedAt' in data:
         document['updatedAt'] = _timestamp(data.get('updatedAt'), label='updatedAt')
     return document
@@ -435,6 +441,7 @@ class NavigationOverlaySerializer(serializers.Serializer):
     installedApps = InstalledAppSerializer(many=True)
     order = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH))
     hiddenPaths = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH))
+    pinnedPaths = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH), required=False)
     updatedAt = serializers.CharField(required=False, max_length=40)
 
     def to_internal_value(self, data):
