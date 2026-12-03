@@ -40,19 +40,31 @@ class CompanyMembership(models.Model):
         return f'{self.company_id}:{self.user_id}:{state}'
 
     def save(self, *args, **kwargs):
-        source = None
-        before = None
-        if self.pk and self.user_id and self.company_id:
-            from apps.actions.user_hooks import current_user_profile_event_source, profile_snapshot
+        from django.db import transaction
 
-            source = current_user_profile_event_source()
-            if source:
-                before = profile_snapshot(self.user, self.company)
-        super().save(*args, **kwargs)
-        if source and before is not None:
-            from apps.actions.user_hooks import emit_user_updated_if_changed
+        with transaction.atomic():
+            # Hold this row until the save and its post_save revocation commit, so a refresh
+            # cannot mint a session in the gap.
+            if self.pk:
+                current = (
+                    CompanyMembership.objects.select_for_update().filter(pk=self.pk).only('is_enabled').first()
+                )
+                self._access_was_enabled = None if current is None else current.is_enabled
+            else:
+                self._access_was_enabled = None
+            source = None
+            before = None
+            if self.pk and self.user_id and self.company_id:
+                from apps.actions.user_hooks import current_user_profile_event_source, profile_snapshot
 
-            emit_user_updated_if_changed(self.company, self.user, source=source, before=before)
+                source = current_user_profile_event_source()
+                if source:
+                    before = profile_snapshot(self.user, self.company)
+            super().save(*args, **kwargs)
+            if source and before is not None:
+                from apps.actions.user_hooks import emit_user_updated_if_changed
+
+                emit_user_updated_if_changed(self.company, self.user, source=source, before=before)
 
 
 class ActiveCompanyManager(models.Manager):

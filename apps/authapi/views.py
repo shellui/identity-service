@@ -43,10 +43,12 @@ from apps.companies.oauth_client_uniqueness import (
 )
 from apps.companies.access import (
     ERROR_INVITATION_REVOKED,
+    ERROR_LAST_ENABLED_OWNER,
     MSG_INVITATION_REVOKED,
     JoinDecision,
     apply_company_join,
     is_company_access_enabled,
+    is_last_enabled_owner,
     is_login_blocked_by_revoked_invitation,
     notify_user_access_enabled,
     set_company_access,
@@ -1470,7 +1472,8 @@ def _required_company_from_request(request, user: User | None = None) -> tuple[C
     if user is not None:
         from apps.agents.mcp_signin import is_company_member
 
-        # Owners, or an enabled membership. Disabled members are refused.
+        # A disabled membership is refused, including for an owner.
+        # An owner with no membership row is still accepted.
         if not is_company_member(company, user):
             return None, Response({'error': 'Forbidden for this company.'}, status=status.HTTP_403_FORBIDDEN)
     return company, None
@@ -3037,15 +3040,6 @@ class ShellUITokenView(APIView):
         if company_err:
             return company_err
 
-        if not is_company_access_enabled(company, user):
-            return Response(
-                {
-                    'error': 'Company access is disabled. Contact an administrator.',
-                    'error_code': 'access_pending',
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         prior_meta = refresh.get('user_metadata')
         prior_avatar = None
         if isinstance(prior_meta, dict):
@@ -3072,25 +3066,45 @@ class ShellUITokenView(APIView):
             normal = settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME']
             refresh_lifetime = min(normal, timedelta(seconds=remaining)) if isinstance(normal, timedelta) else timedelta(seconds=remaining)
             session_max_exp = cap_i
-        revoke_refresh_session(session)
         prior_auth_int = None
         if prior_auth_time is not None:
             try:
                 prior_auth_int = int(prior_auth_time)
             except (TypeError, ValueError):
                 prior_auth_int = None
-        payload = _issue_shellui_tokens(
-            user,
-            company=company,
-            avatar_url=prior_avatar,
-            prior_app_metadata=prior_app if isinstance(prior_app, dict) else None,
-            prior_auth_time=prior_auth_int,
-            family_id=session.family_id,
-            refresh_lifetime=refresh_lifetime,
-            session_max_exp=session_max_exp,
-            session_kind=session.kind,
-            session_user_agent=session.user_agent,
-        )
+        from django.db import transaction
+
+        from apps.companies.models import CompanyMembership
+
+        with transaction.atomic():
+            # Same row the membership save locks, so this mint cannot land after a disable's revoke.
+            membership = (
+                CompanyMembership.objects.select_for_update().filter(company=company, user=user).first()
+            )
+            session.refresh_from_db()
+            if session.revoked_at is not None:
+                return Response({'error': 'Refresh token has been revoked.'}, status=status.HTTP_401_UNAUTHORIZED)
+            if membership is None or not membership.is_enabled:
+                return Response(
+                    {
+                        'error': 'Company access is disabled. Contact an administrator.',
+                        'error_code': 'access_pending',
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            revoke_refresh_session(session)
+            payload = _issue_shellui_tokens(
+                user,
+                company=company,
+                avatar_url=prior_avatar,
+                prior_app_metadata=prior_app if isinstance(prior_app, dict) else None,
+                prior_auth_time=prior_auth_int,
+                family_id=session.family_id,
+                refresh_lifetime=refresh_lifetime,
+                session_max_exp=session_max_exp,
+                session_kind=session.kind,
+                session_user_agent=session.user_agent,
+            )
         return Response(payload)
 
 
@@ -3618,6 +3632,15 @@ class ShellUIAdminUserDetailView(APIView):
             refused = _agent_cannot_touch_owner_response(request, company, target)
             if refused is not None:
                 return refused
+
+        if validated.get('is_active') is False and is_last_enabled_owner(company, target):
+            return Response(
+                {
+                    'error': 'Add another owner before disabling the last owner of this company.',
+                    'error_code': ERROR_LAST_ENABLED_OWNER,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         if target.pk == actor.pk:
             if validated.get('is_active') is False:
