@@ -38,11 +38,18 @@ MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_INSTALLED_APPS = 100
 MAX_ORDER_ENTRIES = 200
 MAX_HIDDEN_PATHS = 200
+MAX_PINNED_PATHS = 100
 MAX_URL_LENGTH = 2048
 MAX_NAME_LENGTH = 120
 MAX_ID_LENGTH = 64
 MAX_PATH_LENGTH = 200
 MAX_CAPABILITIES = 8
+MAX_TITLES = 100
+MAX_TITLE_LENGTH = 40
+MAX_SECTIONS = 12
+MAX_SECTION_TITLE_LENGTH = 32
+MAX_SECTION_PATHS = 100
+MAX_DELETED_SECTIONS = 50
 MAX_ORIGIN_LENGTH = 2048
 
 # Overlay entries are third-party only. ``auth`` is never accepted.
@@ -55,7 +62,23 @@ RESERVED_PATH_SEGMENTS = frozenset(
     {'admin', '__settings', 'legal', 'files', 'login', 'marketplace', 'settings'}
 )
 
-TOP_LEVEL_KEYS = frozenset({'version', 'installedApps', 'order', 'hiddenPaths', 'updatedAt'})
+TOP_LEVEL_KEYS = frozenset(
+    {
+        'version',
+        'installedApps',
+        'order',
+        'hiddenPaths',
+        'titles',
+        'sections',
+        'deletedSectionIds',
+        'pinnedPaths',
+        'updatedAt',
+    }
+)
+SECTION_KEYS = frozenset({'id', 'title', 'paths'})
+# A section of the shell config is `group:<slug>`, one the person creates is `custom:<id>`.
+# `order` may hold section ids next to item paths.
+_SECTION_ID_RE = re.compile(r'^(group|custom):[a-z0-9][a-z0-9._-]{0,62}$')
 APP_REQUIRED_KEYS = frozenset(
     {'id', 'name', 'origin', 'url', 'path', 'thirdParty', 'capabilities', 'installedAt', 'updatedAt'}
 )
@@ -244,6 +267,8 @@ def _is_reserved_path(value: str) -> bool:
 
 
 def _navigation_token(value, *, label: str, allow_reserved: bool = False) -> str:
+    if isinstance(value, str) and _SECTION_ID_RE.fullmatch(value) and allow_reserved:
+        return value
     if not isinstance(value, str) or not value or len(value) > MAX_PATH_LENGTH or value != value.strip():
         raise OverlayValidationError(f'{label} must be a path or id of at most {MAX_PATH_LENGTH} characters.')
     if _control_chars(value) or not _PATH_RE.fullmatch(value):
@@ -269,6 +294,81 @@ def _string_list(value, *, label: str, max_items: int, allow_reserved: bool) -> 
         seen.add(token)
         cleaned.append(token)
     return cleaned
+
+
+def _title(value, *, label: str, limit: int) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > limit
+        or value != value.strip()
+        or _control_chars(value)
+        or _invisible_chars(value)
+        or not _has_visible_char(value)
+    ):
+        raise OverlayValidationError(f'{label} must be a title of 1 to {limit} visible characters.')
+    return value
+
+
+def _titles(value, *, label: str) -> dict[str, str]:
+    """Custom item titles keyed by item path."""
+    if not isinstance(value, dict):
+        raise OverlayValidationError(f'{label} must be an object.')
+    if len(value) > MAX_TITLES:
+        raise OverlayValidationError(f'{label} can include at most {MAX_TITLES} entries.')
+    cleaned: dict[str, str] = {}
+    for key, title in value.items():
+        path = _navigation_token(key, label=f'{label} key', allow_reserved=True)
+        cleaned[path] = _title(title, label=f'{label}["{_shown(path)}"]', limit=MAX_TITLE_LENGTH)
+    return cleaned
+
+
+def _sections(value, *, label: str) -> list[dict]:
+    """Sections the person arranged. Each lists its member paths in order."""
+    if not isinstance(value, list):
+        raise OverlayValidationError(f'{label} must be an array.')
+    if len(value) > MAX_SECTIONS:
+        raise OverlayValidationError(f'{label} can include at most {MAX_SECTIONS} entries.')
+    cleaned: list[dict] = []
+    seen: set[str] = set()
+    placed: set[str] = set()
+    for index, entry in enumerate(value):
+        name = f'{label}[{index}]'
+        if not isinstance(entry, dict):
+            raise OverlayValidationError(f'{name} must be an object.')
+        unknown = set(entry) - SECTION_KEYS
+        if unknown:
+            raise OverlayValidationError(f'{name} has unknown field "{_shown(min(unknown))}".')
+        if set(entry) != SECTION_KEYS:
+            raise OverlayValidationError(f'{name} needs id, title and paths.')
+        section_id = entry['id']
+        if not isinstance(section_id, str) or not _SECTION_ID_RE.fullmatch(section_id):
+            raise OverlayValidationError(f'{name}.id must be group:<slug> or custom:<id>.')
+        if section_id in seen:
+            raise OverlayValidationError(f'{name}.id is a duplicate.')
+        seen.add(section_id)
+        paths = _string_list(entry['paths'], label=f'{name}.paths', max_items=MAX_SECTION_PATHS, allow_reserved=True)
+        # An item sits in one section. The shell shows it in the first one that lists it.
+        repeated = next((path for path in paths if path in placed), None)
+        if repeated is not None:
+            raise OverlayValidationError(f'{name}.paths lists "{_shown(repeated)}", which is in another section.')
+        placed.update(paths)
+        cleaned.append(
+            {
+                'id': section_id,
+                'title': _title(entry['title'], label=f'{name}.title', limit=MAX_SECTION_TITLE_LENGTH),
+                'paths': paths,
+            }
+        )
+    return cleaned
+
+
+def _deleted_sections(value, *, label: str) -> list[str]:
+    ids = _string_list(value, label=label, max_items=MAX_DELETED_SECTIONS, allow_reserved=True)
+    for index, section_id in enumerate(ids):
+        if not section_id.startswith('group:'):
+            raise OverlayValidationError(f'{label}[{index}] must be a shell config section id (group:<slug>).')
+    return ids
 
 
 def _capabilities(value, *, label: str) -> list[str]:
@@ -410,6 +510,18 @@ def validate_navigation_overlay(data) -> dict:
         'order': _string_list(data.get('order'), label='order', max_items=MAX_ORDER_ENTRIES, allow_reserved=True),
         'hiddenPaths': hidden,
     }
+    # Optional since the editor release. A document without them stays valid and is stored as sent.
+    if 'titles' in data:
+        document['titles'] = _titles(data['titles'], label='titles')
+    if 'sections' in data:
+        document['sections'] = _sections(data['sections'], label='sections')
+    if 'deletedSectionIds' in data:
+        document['deletedSectionIds'] = _deleted_sections(data['deletedSectionIds'], label='deletedSectionIds')
+    # Optional. A document without it shows every installed app.
+    if 'pinnedPaths' in data:
+        document['pinnedPaths'] = _string_list(
+            data.get('pinnedPaths'), label='pinnedPaths', max_items=MAX_PINNED_PATHS, allow_reserved=False
+        )
     if 'updatedAt' in data:
         document['updatedAt'] = _timestamp(data.get('updatedAt'), label='updatedAt')
     return document
@@ -435,6 +547,10 @@ class NavigationOverlaySerializer(serializers.Serializer):
     installedApps = InstalledAppSerializer(many=True)
     order = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH))
     hiddenPaths = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH))
+    titles = serializers.DictField(child=serializers.CharField(max_length=MAX_TITLE_LENGTH), required=False)
+    sections = serializers.ListField(child=serializers.DictField(), required=False)
+    deletedSectionIds = serializers.ListField(child=serializers.CharField(max_length=MAX_ID_LENGTH), required=False)
+    pinnedPaths = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH), required=False)
     updatedAt = serializers.CharField(required=False, max_length=40)
 
     def to_internal_value(self, data):

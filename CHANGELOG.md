@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.16.2] - 2026-12-03
+
+### 🛠 Improvements
+
+- The navigation overlay rejects a path that appears in more than one `sections` entry. The shell would show it once, in the first section.
+
+### ✨ Feature
+
+- The navigation overlay accepts optional `titles`, `sections` and `deletedSectionIds`, so a person can rename items and sections, create and delete sections, and move items between them. Documents without these fields stay valid, and no migration is needed because the overlay is stored as JSON.
+- The navigation overlay accepts an optional `pinnedPaths` list (at most 100 paths, same rules as `hiddenPaths`): the installed apps a person keeps in the sidebar. A document without it is unchanged. The shellui/shellui schema carries the same field.
+
 ## [0.16.1] - 2026-12-02
 
 ### 🛠 Improvements

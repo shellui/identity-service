@@ -123,6 +123,22 @@ class NavigationOverlayApiTests(TestCase):
         self.assertFalse(UserNavigationOverlay.objects.exists())
         self.assertIsNone(self._get().data)
 
+    def test_pinned_paths_are_optional_and_checked(self):
+        legacy = self._put(_overlay())
+        self.assertEqual(legacy.status_code, 200, legacy.data)
+        self.assertNotIn('pinnedPaths', legacy.data)
+
+        pinned = self._put(_overlay(pinnedPaths=['app0']), if_match=self._etag(legacy))
+        self.assertEqual(pinned.status_code, 200, pinned.data)
+        self.assertEqual(pinned.data['pinnedPaths'], ['app0'])
+        self.assertEqual(self._get().data['pinnedPaths'], ['app0'])
+
+        etag = self._etag(pinned)
+        for bad in ('app0', ['app0', 'app0'], ['../x'], [f'p{index}' for index in range(101)]):
+            refused = self._put(_overlay(pinnedPaths=bad), if_match=etag)
+            self.assertEqual(refused.status_code, 400, bad)
+        self.assertEqual(self._get().data['pinnedPaths'], ['app0'])
+
     def test_users_cannot_read_or_write_each_others_overlay(self):
         created = self._put(_overlay())
         self.assertEqual(created.status_code, 200)
@@ -622,3 +638,73 @@ class NavigationOverlayApiTests(TestCase):
         third = self._put(_overlay(hiddenPaths=['/three']), if_match=self._etag(second))
         self.assertEqual(third.status_code, 429)
         self.assertEqual(self._delete(if_match=self._etag(second)).status_code, 429)
+
+    def _layout(self, **extra):
+        return _overlay(
+            order=['group:main', 'custom:work', 'app0'],
+            titles={'app0': 'Team notes'},
+            sections=[
+                {'id': 'group:main', 'title': 'Main', 'paths': ['/home']},
+                {'id': 'custom:work', 'title': 'Work', 'paths': ['app0']},
+            ],
+            deletedSectionIds=['group:chrome'],
+            **extra,
+        )
+
+    def test_a_layout_with_titles_sections_and_deletions_round_trips(self):
+        response = self._put(self._layout())
+        self.assertEqual(response.status_code, 200, response.content)
+        stored = self._get().data
+        self.assertEqual(stored['titles']['app0'], 'Team notes')
+        self.assertEqual(stored['sections'][1], {'id': 'custom:work', 'title': 'Work', 'paths': ['app0']})
+        self.assertEqual(stored['deletedSectionIds'], ['group:chrome'])
+        self.assertIn('custom:work', stored['order'])
+
+    def test_a_document_without_the_new_fields_stays_valid(self):
+        self.assertEqual(self._put(_overlay()).status_code, 200)
+        self.assertNotIn('titles', self._get().data)
+
+    def test_invalid_editor_fields_are_refused_and_keep_the_stored_layout(self):
+        self.assertEqual(self._put(self._layout()).status_code, 200)
+        section = {'id': 'custom:x', 'title': 'X', 'paths': []}
+        cases = {
+            'title too long': {'titles': {'app0': 'x' * 41}},
+            'blank title': {'titles': {'app0': '   '}},
+            'invisible title': {'titles': {'app0': 'a\u202eb'}},
+            'control title': {'titles': {'app0': 'a\nb'}},
+            'title not a string': {'titles': {'app0': 3}},
+            'titles not an object': {'titles': ['x']},
+            'bad title key': {'titles': {'a b': 'x'}},
+            'too many titles': {'titles': {f'p{i}': 'x' for i in range(101)}},
+            'sections not a list': {'sections': {}},
+            'section title too long': {'sections': [{**section, 'title': 'x' * 33}]},
+            'section bad id': {'sections': [{**section, 'id': 'work'}]},
+            'section upper id': {'sections': [{**section, 'id': 'custom:Work'}]},
+            'section extra field': {'sections': [{**section, 'extra': 1}]},
+            'section missing paths': {'sections': [{'id': 'custom:x', 'title': 'X'}]},
+            'duplicate section': {'sections': [section, section]},
+            'duplicate path in section': {'sections': [{**section, 'paths': ['a', 'a']}]},
+            'path in two sections': {
+                'sections': [section, {**section, 'id': 'custom:y', 'paths': ['a']}, {**section, 'id': 'custom:z', 'paths': ['a']}]
+            },
+            'too many paths': {'sections': [{**section, 'paths': [f'p{i}' for i in range(101)]}]},
+            'too many sections': {'sections': [{**section, 'id': f'custom:s{i}'} for i in range(13)]},
+            'deleted custom section': {'deletedSectionIds': ['custom:x']},
+            'deleted not a list': {'deletedSectionIds': 'group:x'},
+        }
+        for name, patch in cases.items():
+            with self.subTest(name):
+                response = self._put({**self._layout(), **patch})
+                self.assertEqual(response.status_code, 400, (name, response.content))
+        self.assertEqual(self._get().data['titles']['app0'], 'Team notes')
+
+    def test_a_path_in_two_sections_is_refused_with_a_clear_message(self):
+        sections = [
+            {'id': 'custom:one', 'title': 'One', 'paths': ['app0']},
+            {'id': 'custom:two', 'title': 'Two', 'paths': ['app0']},
+        ]
+        response = self._put(_overlay(sections=sections))
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('another section', response.json()['error'])
+        distinct = [sections[0], {**sections[1], 'paths': ['other']}]
+        self.assertEqual(self._put(_overlay(sections=distinct)).status_code, 200)
