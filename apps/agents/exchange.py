@@ -27,7 +27,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
 
-from apps.agents.mcp_resources import company_allows_mcp, mcp_disabled_json
+from apps.agents.mcp_resources import McpDisabled, mcp_disabled_json
 from apps.agents.global_revocation import global_agent_exchange_blocked
 from apps.agents.json_strict import (
     decode_jwt_payload_unverified,
@@ -469,8 +469,6 @@ def handle_agent_token_exchange(request, *, data: dict[str, Any] | None = None) 
     company = _resolve_company(data)
     if company is None:
         return _error('invalid_target', 'Company not found.')
-    if not company_allows_mcp(company.pk):
-        return mcp_disabled_json()
     from config.telemetry import tag_span
 
     tag_span(company_id=company.pk)

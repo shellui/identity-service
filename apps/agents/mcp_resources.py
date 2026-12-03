@@ -183,7 +183,7 @@ class McpDisabled(Exception):
     """The company has MCP turned off."""
 
 
-def mcp_disabled_json(*, http_status: int = 403):
+def mcp_disabled_json(*, http_status: int = 400):
     from django.http import JsonResponse
 
     response = JsonResponse({'error': 'mcp_disabled'}, status=http_status)

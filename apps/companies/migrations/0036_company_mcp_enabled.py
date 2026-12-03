@@ -13,6 +13,7 @@ class Migration(migrations.Migration):
             name='mcp_enabled',
             field=models.BooleanField(
                 default=True,
+                db_default=True,
                 help_text=(
                     'When false, this company refuses MCP connections and the shell hides AI UI. '
                     'Enabled by default.'

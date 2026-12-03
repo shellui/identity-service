@@ -13,8 +13,10 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from shellui_django.mcp.internal import build_mcp_revocation_assertion
 
+from apps.actions.models import EventLog
 from apps.agents.mcp_resources import company_allows_mcp, mcp_enabled_for_company
-from apps.agents.models import McpOAuthClient
+from apps.agents.models import Agent, McpApprovalRequest, McpOAuthClient
+from apps.agents.tokens import encode_access_token
 from apps.agents.tests.mcp_test_settings import TEST_CALLER_SIGNING, TRUSTED_TEST_CALLER_SETTINGS, rs256_identity_settings
 from apps.authapi.client_pkce import s256_challenge
 from apps.authapi.views import _issue_shellui_tokens
@@ -77,6 +79,11 @@ class CompanyMcpEnabledApiTests(TestCase):
         self.assertFalse(self.company.mcp_enabled)
         self.assertFalse(company_allows_mcp(self.company.id))
         self.assertFalse(mcp_enabled_for_company(self.company.id))
+        log = EventLog.objects.get(event_type='identity.company.mcp_enabled.changed')
+        self.assertEqual(log.company_id, self.company.id)
+        self.assertEqual(log.user_id, self.owner.pk)
+        self.assertEqual(log.data.get('state'), 'off')
+        self.assertEqual(log.data.get('previous_state'), 'on')
 
         enabled = self.client.patch(
             self.url,
@@ -95,6 +102,97 @@ class CompanyMcpEnabledApiTests(TestCase):
             HTTP_AUTHORIZATION=self.member_auth,
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.company.refresh_from_db()
+        self.assertTrue(self.company.mcp_enabled)
+
+    def test_staff_member_can_toggle_mcp_but_not_rename(self):
+        staff = User.objects.create_user(
+            username='staff',
+            email='staff@policy-co.example',
+            password='unused',
+            is_staff=True,
+        )
+        set_company_access(self.company, staff, enabled=True)
+        auth = f'Bearer {_issue_shellui_tokens(staff, company=self.company)["access_token"]}'
+        renamed = self.client.patch(
+            self.url,
+            data={'name': 'Renamed Co'},
+            format='json',
+            HTTP_AUTHORIZATION=auth,
+        )
+        self.assertEqual(renamed.status_code, status.HTTP_403_FORBIDDEN)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.name, 'Policy Co')
+        disabled = self.client.patch(
+            self.url,
+            data={'mcp_enabled': False},
+            format='json',
+            HTTP_AUTHORIZATION=auth,
+        )
+        self.assertEqual(disabled.status_code, status.HTTP_200_OK)
+        self.assertFalse(disabled.json()['mcp_enabled'])
+
+
+@override_settings(**SETTINGS)
+class CompanyMcpEnabledAgentTests(TestCase):
+    def setUp(self):
+        self.company = Company.objects.create(name='Agent Policy Co', slug='agent-policy-co')
+        self.owner = User.objects.create_user(
+            username='agent-owner',
+            email='owner@agent-policy.example',
+            password='unused',
+        )
+        set_company_access(self.company, self.owner, enabled=True)
+        self.company.owners.add(self.owner)
+
+    def _agent_token(self):
+        agent = Agent.objects.create(
+            company=self.company,
+            name='Caller',
+            created_by=self.owner,
+            access_mode=Agent.ACCESS_FULL,
+            read_level=Agent.READ_SENSITIVE,
+            services_allowed=['identity'],
+        )
+        token = encode_access_token(agent, resource='https://identity.test/mcp')
+        return agent, token
+
+    def _mcp(self, token, arguments):
+        response = self.client.post(
+            '/mcp',
+            data=json.dumps(
+                {
+                    'jsonrpc': '2.0',
+                    'id': 1,
+                    'method': 'tools/call',
+                    'params': {'name': 'identity_update_companies', 'arguments': arguments},
+                }
+            ),
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}',
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()['result']
+
+    def test_agent_cannot_turn_mcp_off(self):
+        agent, token = self._agent_token()
+        first = self._mcp(token, {'id': self.company.pk, 'mcp_enabled': False})
+        self.assertEqual((first.get('meta') or {}).get('status'), 'pending', json.dumps(first))
+        McpApprovalRequest.objects.filter(agent=agent).update(status=McpApprovalRequest.STATUS_APPROVED)
+        result = self._mcp(token, {'id': self.company.pk, 'mcp_enabled': False})
+        text = json.dumps(result)
+        self.assertTrue(result.get('isError'), text)
+        self.assertIn('agent_cannot_change_mcp_enabled', text)
+        self.company.refresh_from_db()
+        self.assertTrue(self.company.mcp_enabled)
+
+    def test_agent_noop_mcp_enabled_is_allowed(self):
+        agent, token = self._agent_token()
+        first = self._mcp(token, {'id': self.company.pk, 'mcp_enabled': True})
+        self.assertEqual((first.get('meta') or {}).get('status'), 'pending', json.dumps(first))
+        McpApprovalRequest.objects.filter(agent=agent).update(status=McpApprovalRequest.STATUS_APPROVED)
+        result = self._mcp(token, {'id': self.company.pk, 'mcp_enabled': True})
+        self.assertFalse(result.get('isError'), json.dumps(result))
         self.company.refresh_from_db()
         self.assertTrue(self.company.mcp_enabled)
 
@@ -212,7 +310,7 @@ class CompanyMcpEnabledDeviceTests(TestCase):
                 'resource': self.resource,
             },
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {'error': 'mcp_disabled'})
 
 
@@ -264,3 +362,94 @@ class CompanyMcpEnabledInternalStatusTests(TestCase):
             {'company_id': self.company.id},
         )
         self.assertEqual(response.status_code, 401)
+
+
+@override_settings(**SETTINGS)
+class CompanyMcpEnabledTokenGrantTests(TestCase):
+    def setUp(self):
+        self.company = Company.objects.create(name='Grant Co', slug='grant-co')
+        self.user = User.objects.create_user(username='grant', email='grant@grant-co.example', password='unused')
+        set_company_access(self.company, self.user, enabled=True)
+        self.client_row = McpOAuthClient.objects.create(
+            client_id='grant-client',
+            client_name='Grant Client',
+            redirect_uris=[REDIRECT],
+        )
+        self.resource = f'https://ai.test/c/{self.company.id}/mcp'
+        self.verifier = 'v' * 43
+
+    def _issue_code(self) -> str:
+        from urllib.parse import parse_qs, urlsplit
+
+        from django.test import Client
+
+        browser = Client()
+        browser.force_login(self.user)
+        query = urlencode(
+            {
+                'response_type': 'code',
+                'client_id': self.client_row.client_id,
+                'redirect_uri': REDIRECT,
+                'code_challenge': s256_challenge(self.verifier),
+                'code_challenge_method': 'S256',
+                'resource': self.resource,
+                'state': 'st',
+            }
+        )
+        approved = browser.post(
+            '/oauth/mcp/authorize?' + query,
+            {
+                'response_type': 'code',
+                'client_id': self.client_row.client_id,
+                'redirect_uri': REDIRECT,
+                'code_challenge': s256_challenge(self.verifier),
+                'code_challenge_method': 'S256',
+                'resource': self.resource,
+                'state': 'st',
+                'decision': 'approve',
+                'services': ['identity', 'ai'],
+                'access_mode': 'ask',
+                'read_level': 'safe',
+            },
+        )
+        self.assertEqual(approved.status_code, 302, approved.content)
+        return parse_qs(urlsplit(approved['Location']).query)['code'][0]
+
+    def _redeem(self, code):
+        return self.client.post(
+            '/oauth/mcp/token',
+            data={
+                'grant_type': 'authorization_code',
+                'code': code,
+                'redirect_uri': REDIRECT,
+                'client_id': self.client_row.client_id,
+                'code_verifier': self.verifier,
+                'resource': self.resource,
+            },
+        )
+
+    def test_authorization_code_redemption_refuses_after_mcp_is_turned_off(self):
+        code = self._issue_code()
+        self.company.mcp_enabled = False
+        self.company.save(update_fields=['mcp_enabled'])
+        response = self._redeem(code)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'error': 'mcp_disabled'})
+
+    def test_refresh_token_grant_refuses_after_mcp_is_turned_off(self):
+        issued = self._redeem(self._issue_code())
+        self.assertEqual(issued.status_code, 200, issued.content)
+        refresh = issued.json()['refresh_token']
+        self.company.mcp_enabled = False
+        self.company.save(update_fields=['mcp_enabled'])
+        response = self.client.post(
+            '/oauth/mcp/token',
+            data={
+                'grant_type': 'refresh_token',
+                'refresh_token': refresh,
+                'resource': self.resource,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'error': 'mcp_disabled'})
+

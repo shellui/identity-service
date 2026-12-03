@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### ✨ Feature
+
+- Company owners and staff can turn MCP off for a company (`Company.mcp_enabled`, default on, with a database default so rolling deploys and a rollback to 0.16.1 stay safe). `GET /api/v1/mcp/personal/status` also returns `company_mcp_enabled`. When the flag is off, the authorize page shows an HTML error, and token, device, exchange, and personal-create endpoints return `{"error": "mcp_disabled"}`. Token endpoints use HTTP 400 (RFC 6749). Access tokens already issued stay valid for up to 15 minutes (`MCP_ACCESS_TOKEN_LIFETIME`). Refresh sessions are not revoked. ai-service must ship the matching policy check to refuse live MCP traffic sooner. Creating a personal agent when no AI service URL is set returns `{"error": "mcp_not_configured"}` (404). Changing the flag writes `identity.company.mcp_enabled.changed` to the company event log. ai-service reads the flag at `GET /api/v1/mcp/internal/company-mcp-status`. Migration `companies.0036_company_mcp_enabled` only adds the column.
+
 ## [0.16.2] - 2026-12-03
 
 ### 🛠 Improvements
@@ -29,7 +35,6 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### ✨ Feature
 
-- Company owners can turn MCP off for a company (`Company.mcp_enabled`, default on). `GET /api/v1/mcp/personal/status` now also returns `company_mcp_enabled`. When the flag is off, authorize, token, device, exchange, and downstream token requests return `{"error": "mcp_disabled"}`. ai-service can read the flag at `GET /api/v1/mcp/internal/company-mcp-status`. The migration only adds the column and leaves existing companies enabled.
 - The navigation overlay accepts optional `titles`, `sections` and `deletedSectionIds`, so a person can rename items and sections, create and delete sections, and move items between them. Documents without these fields stay valid, and no migration is needed because the overlay is stored as JSON.
 
 ## [0.16.1] - 2026-12-02

@@ -138,6 +138,7 @@ class Company(models.Model):
     )
     mcp_enabled = models.BooleanField(
         default=True,
+        db_default=True,
         help_text=(
             'When false, this company refuses MCP connections and the shell hides AI UI. '
             'Enabled by default.'

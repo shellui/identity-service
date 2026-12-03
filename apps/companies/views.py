@@ -4,6 +4,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.actions.emit import emit_event_if_rules
 from apps.actions.user_hooks import emit_profile_snapshots, snapshot_profiles_for_ids
 
 from apps.agents.permissions import is_agent_request
@@ -127,6 +128,8 @@ class CompanyViewSet(
             )
 
         update_fields: list[str] = []
+        mcp_changed = False
+        previous_mcp_enabled = bool(company.mcp_enabled)
         if 'name' in validated:
             company.name = validated['name']
             update_fields.append('name')
@@ -145,8 +148,22 @@ class CompanyViewSet(
         if 'mcp_enabled' in validated:
             company.mcp_enabled = validated['mcp_enabled']
             update_fields.append('mcp_enabled')
+            mcp_changed = previous_mcp_enabled != bool(company.mcp_enabled)
         if update_fields:
             company.save(update_fields=update_fields)
+        if mcp_changed:
+            emit_event_if_rules(
+                'identity.company.mcp_enabled.changed',
+                company,
+                {
+                    'user_id': request.user.pk,
+                    'email': getattr(request.user, 'email', '') or '',
+                    'username': getattr(request.user, 'username', '') or '',
+                    'source': 'rest',
+                    'state': 'on' if company.mcp_enabled else 'off',
+                    'previous_state': 'on' if previous_mcp_enabled else 'off',
+                },
+            )
 
         if 'owner_ids' in validated:
             owner_ids = validated['owner_ids']
