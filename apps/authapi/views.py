@@ -1470,7 +1470,8 @@ def _required_company_from_request(request, user: User | None = None) -> tuple[C
     if user is not None:
         from apps.agents.mcp_signin import is_company_member
 
-        # Owners, or an enabled membership. Disabled members are refused.
+        # A disabled membership is refused, including for an owner.
+        # An owner with no membership row is still accepted.
         if not is_company_member(company, user):
             return None, Response({'error': 'Forbidden for this company.'}, status=status.HTTP_403_FORBIDDEN)
     return company, None

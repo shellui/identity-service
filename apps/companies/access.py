@@ -131,15 +131,24 @@ def is_company_access_enabled(company: Company, user) -> bool:
 
 
 def set_company_access(company: Company, user, *, enabled: bool) -> CompanyMembership:
-    """Ensure membership exists and set per-company access. Does not touch User.is_active."""
+    """Ensure membership exists and set per-company access. Does not touch User.is_active.
+
+    Turning access off revokes refresh sessions and personal access tokens for this company.
+    """
+    enabled = bool(enabled)
     membership, _created = CompanyMembership.objects.get_or_create(
         company=company,
         user=user,
-        defaults={'is_enabled': bool(enabled)},
+        defaults={'is_enabled': enabled},
     )
-    if membership.is_enabled != bool(enabled):
-        membership.is_enabled = bool(enabled)
+    if membership.is_enabled != enabled:
+        was_enabled = membership.is_enabled
+        membership.is_enabled = enabled
         membership.save(update_fields=['is_enabled', 'updated_at'])
+        if was_enabled and not enabled:
+            from apps.authapi.account_lifecycle import invalidate_user_company_auth_state
+
+            invalidate_user_company_auth_state(user, company)
     return membership
 
 

@@ -260,9 +260,11 @@ def render_message(request: HttpRequest, message: str, status: int = 200, *, use
 
 
 def is_company_member(company: Company, user) -> bool:
-    if company.owners.filter(pk=user.pk).exists():
-        return True
-    return company.memberships.filter(user=user, is_enabled=True).exists()
+    """Enabled membership, or an owner attached in Django admin with no membership row."""
+    membership = company.memberships.filter(user=user).only('is_enabled').first()
+    if membership is not None:
+        return bool(membership.is_enabled)
+    return company.owners.filter(pk=user.pk).exists()
 
 
 def remember_authorize(request: HttpRequest, path: str, company_id: int) -> None:

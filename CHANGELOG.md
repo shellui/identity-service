@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🔒 Security
+
+- Turning company access off revokes refresh sessions and personal access tokens for that company. When a membership row exists, access follows `CompanyMembership.is_enabled`, including for an owner. An owner with no membership row is still accepted.
+
 ## [0.16.3] - 2026-12-03
 
 ### ✨ Feature
