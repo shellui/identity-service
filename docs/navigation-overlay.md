@@ -56,6 +56,26 @@ Each installed app includes `id`, `name`, `url`, and `capabilities`. `url` is an
 
 `order` and `hiddenPaths` hold navigation paths or app ids. `..`, spaces, and a second scheme are rejected.
 
+## Titles, sections, and placement
+
+These three optional fields hold the layout a person builds in the Shellui navigation editor. Omit them and the document is valid as before.
+
+```json
+{
+  "order": ["group.main", "notes", "custom.work"],
+  "titles": { "notes": "Team notes", "custom.work": "Work" },
+  "sections": ["work"],
+  "placement": { "notes": "custom.work" }
+}
+```
+
+- `titles` maps an item path or a section key to a title of 1 to 120 visible characters. At most 200 entries.
+- `sections` lists ids of sections the person created. At most 20. Letters, digits, `_` and `-` only. The section key is `custom.<id>`, and its title lives in `titles`.
+- `placement` maps an item path to the section that holds it: `custom.<id>` for a listed section, or `group.<slug>` for a section declared in the shell config. At most 200 entries.
+- `order` may include section keys next to item paths.
+
+A title with control or invisible characters is rejected, and so is a `custom.<id>` key whose id is not in `sections`.
+
 ## Capabilities
 
 A third-party app may list only these names: `theme`, `locale`, `ui`, `navigate`, `storage`, and `ai`.

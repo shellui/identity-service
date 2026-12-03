@@ -622,3 +622,51 @@ class NavigationOverlayApiTests(TestCase):
         third = self._put(_overlay(hiddenPaths=['/three']), if_match=self._etag(second))
         self.assertEqual(third.status_code, 429)
         self.assertEqual(self._delete(if_match=self._etag(second)).status_code, 429)
+
+    def _layout(self, **extra):
+        return _overlay(
+            order=['group.main', 'app0', 'custom.work'],
+            titles={'app0': 'Team notes', 'custom.work': 'Work', 'group.main': 'Main'},
+            sections=['work'],
+            placement={'app0': 'custom.work', '/home': 'group.main'},
+            **extra,
+        )
+
+    def test_a_layout_with_titles_sections_and_placement_round_trips(self):
+        response = self._put(self._layout())
+        self.assertEqual(response.status_code, 200, response.content)
+        stored = self._get().data
+        self.assertEqual(stored['titles']['app0'], 'Team notes')
+        self.assertEqual(stored['sections'], ['work'])
+        self.assertEqual(stored['placement']['app0'], 'custom.work')
+
+    def test_a_document_without_the_new_fields_stays_valid(self):
+        self.assertEqual(self._put(_overlay()).status_code, 200)
+        self.assertNotIn('titles', self._get().data)
+
+    def test_invalid_editor_fields_are_refused_and_keep_the_stored_layout(self):
+        self.assertEqual(self._put(self._layout()).status_code, 200)
+        cases = {
+            'title too long': {'titles': {'app0': 'x' * 121}},
+            'blank title': {'titles': {'app0': '   '}},
+            'invisible title': {'titles': {'app0': 'a\u202eb'}},
+            'control title': {'titles': {'app0': 'a\nb'}},
+            'title not a string': {'titles': {'app0': 3}},
+            'titles not an object': {'titles': ['x']},
+            'title for a missing section': {'titles': {'custom.gone': 'Gone'}},
+            'bad title key': {'titles': {'a b': 'x'}},
+            'too many titles': {'titles': {f'p{i}': 'x' for i in range(201)}},
+            'duplicate section': {'sections': ['work', 'work']},
+            'dotted section id': {'sections': ['a.b']},
+            'too many sections': {'sections': [f's{i}' for i in range(21)]},
+            'placement in a missing section': {'placement': {'app0': 'custom.gone'}},
+            'placement in a plain path': {'placement': {'app0': 'home'}},
+            'placement not an object': {'placement': 'x'},
+            'too many placements': {'placement': {f'p{i}': 'group.main' for i in range(201)}},
+        }
+        for name, patch in cases.items():
+            with self.subTest(name):
+                body = {**self._layout(), **patch}
+                response = self._put(body)
+                self.assertEqual(response.status_code, 400, (name, response.content))
+        self.assertEqual(self._get().data['titles']['app0'], 'Team notes')

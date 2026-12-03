@@ -43,6 +43,10 @@ MAX_NAME_LENGTH = 120
 MAX_ID_LENGTH = 64
 MAX_PATH_LENGTH = 200
 MAX_CAPABILITIES = 8
+MAX_TITLES = 200
+MAX_PLACEMENTS = 200
+MAX_SECTIONS = 20
+MAX_TITLE_LENGTH = 120
 MAX_ORIGIN_LENGTH = 2048
 
 # Overlay entries are third-party only. ``auth`` is never accepted.
@@ -55,7 +59,13 @@ RESERVED_PATH_SEGMENTS = frozenset(
     {'admin', '__settings', 'legal', 'files', 'login', 'marketplace', 'settings'}
 )
 
-TOP_LEVEL_KEYS = frozenset({'version', 'installedApps', 'order', 'hiddenPaths', 'updatedAt'})
+TOP_LEVEL_KEYS = frozenset(
+    {'version', 'installedApps', 'order', 'hiddenPaths', 'titles', 'sections', 'placement', 'updatedAt'}
+)
+# Section keys share the `order` list with item paths. A section declared in the shell config
+# is `group.<slug>`. A section the person creates is `custom.<id>` and is listed in `sections`.
+GROUP_KEY_PREFIX = 'group.'
+CUSTOM_KEY_PREFIX = 'custom.'
 APP_REQUIRED_KEYS = frozenset(
     {'id', 'name', 'origin', 'url', 'path', 'thirdParty', 'capabilities', 'installedAt', 'updatedAt'}
 )
@@ -271,6 +281,60 @@ def _string_list(value, *, label: str, max_items: int, allow_reserved: bool) -> 
     return cleaned
 
 
+def _title(value, *, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > MAX_TITLE_LENGTH
+        or value != value.strip()
+        or _control_chars(value)
+        or _invisible_chars(value)
+        or not _has_visible_char(value)
+    ):
+        raise OverlayValidationError(f'{label} must be a title of 1 to {MAX_TITLE_LENGTH} visible characters.')
+    return value
+
+
+def _titles(value, *, label: str, sections: list[str]) -> dict[str, str]:
+    """Custom titles keyed by item path or section key. A `custom.` key needs its section."""
+    if not isinstance(value, dict):
+        raise OverlayValidationError(f'{label} must be an object.')
+    if len(value) > MAX_TITLES:
+        raise OverlayValidationError(f'{label} can include at most {MAX_TITLES} entries.')
+    cleaned: dict[str, str] = {}
+    for key, title in value.items():
+        token = _navigation_token(key, label=f'{label} key', allow_reserved=True)
+        if token.startswith(CUSTOM_KEY_PREFIX) and token[len(CUSTOM_KEY_PREFIX):] not in sections:
+            raise OverlayValidationError(f'{label}["{_shown(token)}"] names a section that does not exist.')
+        cleaned[token] = _title(title, label=f'{label}["{_shown(token)}"]')
+    return cleaned
+
+
+def _sections(value, *, label: str) -> list[str]:
+    ids = _string_list(value, label=label, max_items=MAX_SECTIONS, allow_reserved=True)
+    for index, section_id in enumerate(ids):
+        if not _ID_RE.fullmatch(section_id) or '.' in section_id:
+            raise OverlayValidationError(f'{label}[{index}] must be an id of letters, digits, "_" and "-".')
+    return ids
+
+
+def _placement(value, *, label: str, sections: list[str]) -> dict[str, str]:
+    """Item path to the section that holds it. Only a known section is accepted."""
+    if not isinstance(value, dict):
+        raise OverlayValidationError(f'{label} must be an object.')
+    if len(value) > MAX_PLACEMENTS:
+        raise OverlayValidationError(f'{label} can include at most {MAX_PLACEMENTS} entries.')
+    cleaned: dict[str, str] = {}
+    for key, target in value.items():
+        path = _navigation_token(key, label=f'{label} key', allow_reserved=True)
+        section = _navigation_token(target, label=f'{label}["{_shown(path)}"]', allow_reserved=True)
+        custom = section.startswith(CUSTOM_KEY_PREFIX) and section[len(CUSTOM_KEY_PREFIX):] in sections
+        if not (custom or (section.startswith(GROUP_KEY_PREFIX) and len(section) > len(GROUP_KEY_PREFIX))):
+            raise OverlayValidationError(f'{label}["{_shown(path)}"] must name a section.')
+        cleaned[path] = section
+    return cleaned
+
+
 def _capabilities(value, *, label: str) -> list[str]:
     if not isinstance(value, list):
         raise OverlayValidationError(f'{label} must be an array.')
@@ -410,6 +474,15 @@ def validate_navigation_overlay(data) -> dict:
         'order': _string_list(data.get('order'), label='order', max_items=MAX_ORDER_ENTRIES, allow_reserved=True),
         'hiddenPaths': hidden,
     }
+    # Optional since the editor release. A document without them stays valid and is stored as sent.
+    if 'sections' in data:
+        document['sections'] = _sections(data['sections'], label='sections')
+    if 'titles' in data:
+        document['titles'] = _titles(data['titles'], label='titles', sections=document.get('sections', []))
+    if 'placement' in data:
+        document['placement'] = _placement(
+            data['placement'], label='placement', sections=document.get('sections', [])
+        )
     if 'updatedAt' in data:
         document['updatedAt'] = _timestamp(data.get('updatedAt'), label='updatedAt')
     return document
@@ -435,6 +508,9 @@ class NavigationOverlaySerializer(serializers.Serializer):
     installedApps = InstalledAppSerializer(many=True)
     order = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH))
     hiddenPaths = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH))
+    titles = serializers.DictField(child=serializers.CharField(max_length=MAX_TITLE_LENGTH), required=False)
+    sections = serializers.ListField(child=serializers.CharField(max_length=MAX_ID_LENGTH), required=False)
+    placement = serializers.DictField(child=serializers.CharField(max_length=MAX_PATH_LENGTH), required=False)
     updatedAt = serializers.CharField(required=False, max_length=40)
 
     def to_internal_value(self, data):

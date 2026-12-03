@@ -25,6 +25,27 @@
       "items": { "type": "string", "minLength": 1, "maxLength": 200 },
       "uniqueItems": true
     },
+    "titles": {
+      "type": "object",
+      "description": "Optional custom titles keyed by item path or section key.",
+      "maxProperties": 200,
+      "propertyNames": { "minLength": 1, "maxLength": 200 },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 120 }
+    },
+    "sections": {
+      "type": "array",
+      "description": "Optional ids of sections the person created. The section key is custom.<id> and its title is in titles.",
+      "maxItems": 20,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+      "uniqueItems": true
+    },
+    "placement": {
+      "type": "object",
+      "description": "Optional item path to the section key that holds it: group.<slug> for a section of the shell config, or custom.<id>.",
+      "maxProperties": 200,
+      "propertyNames": { "minLength": 1, "maxLength": 200 },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
     "updatedAt": {
       "type": "string",
       "description": "ISO-8601 timestamp with a timezone. The identity API overwrites this with the server time on write.",
