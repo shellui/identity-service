@@ -26,7 +26,7 @@ from rest_framework.response import Response
 
 from apps.authapi.magic_link import is_staff_account
 from apps.authapi.oauth_user import normalize_oauth_email
-from apps.companies.access import normalize_allowed_domains, set_company_access
+from apps.companies.access import accessible_companies, normalize_allowed_domains, set_company_access
 from apps.companies.models import Company, CompanyMembership, CompanyOAuthRedirect
 from apps.federation.http import FederationView
 from apps.federation.models import (
@@ -287,7 +287,7 @@ class CompanyPlanView(FederationView):
     def get(self, request, company_id: int):
         if not is_region():
             return Response(status=404)
-        company = Company.objects.filter(pk=company_id, members=request.user).first()
+        company = accessible_companies(request.user).filter(pk=company_id).first()
         if company is None:
             return Response({'error': 'Not found.'}, status=404)
         plan = CompanyPlan.objects.filter(company=company).first()

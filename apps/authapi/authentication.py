@@ -106,15 +106,6 @@ class ShellUIJWTAuthentication(JWTAuthentication):
             raise InvalidToken({'detail': 'Personal access token not found.'}) from exc
 
         if pat.revoked_at is not None:
-            # Disabled company access is refused with 403, same as a shell access
-            # token that has not expired yet. A revoked token for someone who is
-            # still a member stays an authentication failure.
-            from rest_framework.exceptions import PermissionDenied
-
-            from apps.agents.mcp_signin import is_company_member
-
-            if not is_company_member(pat.company, pat.user):
-                raise PermissionDenied({'error': 'Forbidden for this company.'})
             raise InvalidToken({'detail': 'Personal access token revoked.'})
 
         claim_jti = validated.get('jti')
