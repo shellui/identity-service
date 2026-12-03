@@ -166,8 +166,30 @@ def is_regional_gateway_resource_for_company(resource_raw: str | None, company_i
     return bool(normalized and normalized.rstrip('/') == expected.rstrip('/'))
 
 
+def company_allows_mcp(company_id: int) -> bool:
+    """True when the company exists and its MCP policy is on (default)."""
+    from apps.companies.models import Company
+
+    flag = Company.objects.filter(pk=int(company_id)).values_list('mcp_enabled', flat=True).first()
+    return flag is True
+
+
 def mcp_enabled_for_company(company_id: int) -> bool:
-    return company_mcp_resource_url(company_id) is not None
+    """True when the regional gateway is configured and the company allows MCP."""
+    return company_mcp_resource_url(company_id) is not None and company_allows_mcp(company_id)
+
+
+class McpDisabled(Exception):
+    """The company has MCP turned off."""
+
+
+def mcp_disabled_json(*, http_status: int = 400):
+    from django.http import JsonResponse
+
+    response = JsonResponse({'error': 'mcp_disabled'}, status=http_status)
+    response['Cache-Control'] = 'no-store'
+    response['Pragma'] = 'no-cache'
+    return response
 
 
 def catalog_resources_by_url() -> dict[str, str]:

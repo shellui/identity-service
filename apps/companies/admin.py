@@ -124,6 +124,7 @@ class CompanyAdminForm(forms.ModelForm):
             'data_retention_days',
             'desktop_redirect_schemes',
             'allow_desktop_dev_scheme',
+            'mcp_enabled',
             'owners',
         )
 
@@ -252,6 +253,16 @@ class CompanyAdmin(admin.ModelAdmin):
                     'MCP agents (with their call logs) are deleted after this many days by the '
                     'purge_expired_data scheduled job. '
                     'Company owners see the value in the admin panel but cannot change it.'
+                ),
+            },
+        ),
+        (
+            'MCP',
+            {
+                'fields': ('mcp_enabled',),
+                'description': (
+                    'When MCP is off, authorize, token, and device flows refuse connections for this company. '
+                    'The shell hides AI UI when the personal status flag is false. Enabled by default.'
                 ),
             },
         ),

@@ -55,8 +55,10 @@ from apps.agents.approval_global import (
     global_user_sub_is_company_owner,
 )
 from apps.agents.internal_callers import verify_caller_assertion, verify_delegated_authority_assertion
-from apps.agents.json_strict import strict_json_int_for_company_id, strict_non_negative_int
+from apps.agents.json_strict import strict_json_int_for_company_id, strict_non_negative_int, strict_positive_company_id_for_oauth_form
 from apps.agents.mcp_claims import strict_bool_claim
+from apps.agents.mcp_resources import company_allows_mcp
+from apps.companies.models import Company
 from apps.agents.models import Agent, GlobalAgentRevocation, McpApprovalRequest
 from apps.agents.revocation import (
     REVOCATION_CACHE_SECONDS,
@@ -212,6 +214,31 @@ class McpRevocationListView(APIView):
         response = Response(payload)
         response['Cache-Control'] = f'private, max-age={REVOCATION_CACHE_SECONDS}'
         return response
+
+
+class McpCompanyStatusView(APIView):
+    """ai-service reads the per-company MCP policy with the same assertion as the revocation list."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        try:
+            verify_caller_assertion(
+                _assertion_from_request(request),
+                audience=REVOCATION_AUDIENCE,
+                scope=REVOCATION_SCOPE,
+                target=_identity_origin(),
+            )
+        except InternalAssertionError as exc:
+            return Response({'error': exc.message}, status=exc.status)
+        company_id = strict_positive_company_id_for_oauth_form(request.query_params.get('company_id'))
+        if company_id is None:
+            return Response({'error': 'invalid_company_id'}, status=status.HTTP_400_BAD_REQUEST)
+        exists = Company.objects.filter(pk=company_id).exists()
+        if not exists:
+            return Response({'error': 'not_found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'company_id': company_id, 'mcp_enabled': company_allows_mcp(company_id)})
 
 
 _ALLOWED_DELEGATED_AUTHORITY_CALLERS = frozenset({'storage', 'hosting', 'email', 'ai'})

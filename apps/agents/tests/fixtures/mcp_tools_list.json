@@ -1447,6 +1447,7 @@
               "identity.auth.login.failed",
               "identity.auth.login.succeeded",
               "identity.auth.magic_link.requested",
+              "identity.company.mcp_enabled.changed",
               "identity.group.created",
               "identity.group.deleted",
               "identity.group.membership_changed",
@@ -1888,6 +1889,9 @@
         },
         "allow_desktop_dev_scheme": {
           "type": "boolean"
+        },
+        "mcp_enabled": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -1913,6 +1917,7 @@
         "allow_desktop_dev_scheme",
         "allowed_email_domains",
         "desktop_redirect_schemes",
+        "mcp_enabled",
         "name",
         "owner_ids"
       ],
@@ -2578,6 +2583,9 @@
         },
         "allow_desktop_dev_scheme": {
           "type": "boolean"
+        },
+        "mcp_enabled": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2603,6 +2611,7 @@
         "allow_desktop_dev_scheme",
         "allowed_email_domains",
         "desktop_redirect_schemes",
+        "mcp_enabled",
         "name",
         "owner_ids"
       ],

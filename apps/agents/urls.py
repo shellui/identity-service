@@ -28,6 +28,11 @@ urlpatterns = [
     path('services', admin_views.McpListServicesView.as_view(), name='mcp-services-list'),
     path('internal/mcp-revocations', internal_views.McpRevocationListView.as_view(), name='mcp-revocations'),
     path(
+        'internal/company-mcp-status',
+        internal_views.McpCompanyStatusView.as_view(),
+        name='mcp-company-status',
+    ),
+    path(
         'internal/mcp-agent-delegated-authority',
         internal_views.McpInternalDelegatedAgentAuthorityView.as_view(),
         name='mcp-internal-agent-delegated-authority',

@@ -21,6 +21,7 @@ class CompanySerializer(serializers.ModelSerializer):
             'data_retention_days',
             'desktop_redirect_schemes',
             'allow_desktop_dev_scheme',
+            'mcp_enabled',
         ]
         read_only_fields = ['data_retention_days', 'desktop_redirect_schemes', 'allow_desktop_dev_scheme']
 
@@ -53,6 +54,7 @@ class CompanyUpdateSerializer(serializers.Serializer):
         allow_empty=True,
     )
     allow_desktop_dev_scheme = serializers.BooleanField(required=False)
+    mcp_enabled = serializers.BooleanField(required=False)
 
     def validate_allowed_email_domains(self, value):
         return normalize_allowed_domains(value)

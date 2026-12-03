@@ -28,6 +28,7 @@ from apps.agents.ai_service_config import (
 )
 from apps.agents.mcp_resources import catalog_resources_by_url
 from apps.agents.models import Agent
+from apps.agents.mcp_resources import McpDisabled, company_allows_mcp
 from apps.agents.revocation import is_agent_blocked
 from apps.agents.services import service_allowed
 from apps.agents.tokens import encode_access_token
@@ -144,6 +145,8 @@ class McpDownstreamAccessTokenView(APIView):
 
         tag_span(company_id=body_company, agent_id=agent.pk)
 
+        if not company_allows_mcp(body_company):
+            return Response({'error': 'mcp_disabled'}, status=status.HTTP_403_FORBIDDEN)
         if not agent.is_active:
             return Response({'error': 'Agent inactive.'}, status=status.HTTP_403_FORBIDDEN)
         if is_agent_blocked(agent):
@@ -172,6 +175,8 @@ class McpDownstreamAccessTokenView(APIView):
                 gateway_delegated_action=action,
                 gateway_delegated_exp=grant_exp,
             )
+        except McpDisabled:
+            return Response({'error': 'mcp_disabled'}, status=status.HTTP_403_FORBIDDEN)
         except ValueError:
             return Response({'error': 'Agent cannot issue tokens.'}, status=status.HTTP_403_FORBIDDEN)
         return Response({'access_token': access_token})
