@@ -26,6 +26,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### ✨ Feature
 
 - Company owners can turn MCP off for a company (`Company.mcp_enabled`, default on). `GET /api/v1/mcp/personal/status` now also returns `company_mcp_enabled`. When the flag is off, authorize, token, device, exchange, and downstream token requests return `{"error": "mcp_disabled"}`. ai-service can read the flag at `GET /api/v1/mcp/internal/company-mcp-status`. The migration only adds the column and leaves existing companies enabled.
+- The navigation overlay accepts optional `titles`, `sections` and `deletedSectionIds`, so a person can rename items and sections, create and delete sections, and move items between them. Documents without these fields stay valid, and no migration is needed because the overlay is stored as JSON.
 
 ## [0.16.1] - 2026-12-02
 
