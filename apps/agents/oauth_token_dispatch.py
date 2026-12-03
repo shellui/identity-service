@@ -20,7 +20,7 @@ from apps.agents.oauth_device import DEVICE_CODE_GRANT, handle_device_code_grant
 from apps.authapi.cli_device import CLI_CLIENT_ID, handle_cli_device_code_grant
 from apps.agents.oauth_redirect import validate_mcp_redirect_uri
 from apps.agents.oauth_request_body import oauth_error, parse_oauth_post_body
-from apps.agents.mcp_resources import resolve_mcp_resource
+from apps.agents.mcp_resources import McpDisabled, mcp_disabled_json, resolve_mcp_resource
 from apps.agents.staff import is_mcp_oauth_refused_user
 from apps.agents.tokens import encode_access_token, issue_agent_refresh, refresh_agent_access
 from apps.authapi.client_pkce import verify_client_pkce
@@ -48,7 +48,10 @@ def handle_mcp_token_request(request) -> JsonResponse:
         resource_url, _service_id = resolve_mcp_resource(str(body.get('resource') or ''))
         if not resource_url:
             return JsonResponse({'error': 'invalid_target'}, status=400)
-        pair = refresh_agent_access(refresh, resource=resource_url)
+        try:
+            pair = refresh_agent_access(refresh, resource=resource_url)
+        except McpDisabled:
+            return mcp_disabled_json()
         if not pair:
             return JsonResponse({'error': 'invalid_grant'}, status=400)
         access, new_refresh = pair
@@ -110,6 +113,8 @@ def handle_mcp_token_request(request) -> JsonResponse:
         bound_resource = row.resource
     try:
         access = encode_access_token(agent, resource=bound_resource)
+    except McpDisabled:
+        return mcp_disabled_json()
     except ValueError:
         return JsonResponse({'error': 'invalid_grant'}, status=400)
     refresh, _session = issue_agent_refresh(agent, resource=bound_resource)

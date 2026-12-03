@@ -26,6 +26,7 @@ from rest_framework import serializers
 from rest_framework.views import APIView
 
 from apps.agents.mcp_copy import copy_for
+from apps.agents.mcp_resources import McpDisabled, company_allows_mcp, mcp_disabled_json
 from apps.agents.mcp_resources import GATEWAY_SERVICE_ID, resolve_mcp_resource, resource_company_id
 from apps.agents.mcp_signin import (
     DEVICE_GRANT_SESSION_KEY,
@@ -236,6 +237,8 @@ def issue_device_authorization(request: HttpRequest) -> JsonResponse:
     company = Company.objects.filter(pk=company_id, deletion_requested_at__isnull=True).first()
     if company is None:
         return _device_error('invalid_target', description='resource must be the company MCP URL.')
+    if not company_allows_mcp(company.id):
+        return mcp_disabled_json()
     if not _registration_allowed(company):
         return _device_error(
             'registration_disabled',
@@ -366,6 +369,8 @@ def _issue_approved_locked(row: McpDeviceAuthorization, now) -> JsonResponse:
     try:
         access = encode_access_token(agent, resource=row.resource)
         refresh, _session = issue_agent_refresh(agent, resource=row.resource)
+    except McpDisabled:
+        return mcp_disabled_json()
     except ValueError:
         row.status = McpDeviceAuthorization.STATUS_DENIED
         row.denied_at = now
@@ -522,6 +527,8 @@ def _member_block(request: HttpRequest, grant: McpDeviceAuthorization, user) -> 
         return render_message(request, copy['staff_refused'], 403, user=user)
     if grant.company_id is None or not is_company_member(grant.company, user):
         return render_message(request, copy['not_member'].format(company=grant.company.name), 403, user=user)
+    if grant.company_id is not None and not company_allows_mcp(grant.company_id):
+        return render_error(request, 'mcp_disabled', 403, user=user)
     if not _registration_allowed(grant.company):
         return render_error(request, 'registration_disabled', 403, user=user)
     return None

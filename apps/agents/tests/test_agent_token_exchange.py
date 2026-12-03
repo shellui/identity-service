@@ -744,3 +744,15 @@ class AgentTokenExchangeTests(_CryptoMixin, TestCase):
         agent = Agent.objects.get(global_agent_id=self.global_agent_id)
         claims = jwt.decode(second.json()['access_token'], options={'verify_signature': False})
         self.assertEqual(claims['grant_version'], agent.grant_version)
+
+    def test_exchange_refuses_after_mcp_is_turned_off(self):
+        self._member()
+        self.company.mcp_enabled = False
+        self.company.save(update_fields=['mcp_enabled'])
+        anonymous = self._post('not-a-token')
+        self.assertEqual(anonymous.status_code, 400)
+        self.assertEqual(anonymous.json()['error'], 'invalid_grant')
+        self.assertNotEqual(anonymous.json()['error'], 'mcp_disabled')
+        response = self._post(self._global_agent_token())
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'error': 'mcp_disabled'})

@@ -210,5 +210,6 @@ class PersonalMcpStatusGlobalUrlTests(TestCase):
         self.assertEqual(status.status_code, 200)
         body = status.json()
         self.assertFalse(body['mcp_enabled'])
+        self.assertTrue(body['company_mcp_enabled'])
         self.assertIsNone(body['mcp_url'])
         self.assertEqual(body['global_mcp_url'], 'https://app.shellui.com/mcp')
