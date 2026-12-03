@@ -71,7 +71,7 @@ These three optional fields hold the layout a person builds in the Shellui navig
 
 - `titles` maps an item path or a section key to a title of 1 to 120 visible characters. At most 200 entries.
 - `sections` lists ids of sections the person created. At most 20. Letters, digits, `_` and `-` only. The section key is `custom.<id>`, and its title lives in `titles`.
-- `placement` maps an item path to the section that holds it: `custom.<id>` for a listed section, or `group.<slug>` for a section declared in the shell config. At most 200 entries.
+- `placement` maps an item path to the section that holds it: `custom.<id>` for a listed section, `group.<slug>` for a section declared in the shell config, or `top` for no section. At most 200 entries.
 - `order` may include section keys next to item paths.
 
 A title with control or invisible characters is rejected, and so is a `custom.<id>` key whose id is not in `sections`.

@@ -41,7 +41,7 @@
     },
     "placement": {
       "type": "object",
-      "description": "Optional item path to the section key that holds it: group.<slug> for a section of the shell config, or custom.<id>.",
+      "description": "Optional item path to the section key that holds it: group.<slug> for a section of the shell config, custom.<id>, or top for no section.",
       "maxProperties": 200,
       "propertyNames": { "minLength": 1, "maxLength": 200 },
       "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 }

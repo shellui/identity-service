@@ -66,6 +66,7 @@ TOP_LEVEL_KEYS = frozenset(
 # is `group.<slug>`. A section the person creates is `custom.<id>` and is listed in `sections`.
 GROUP_KEY_PREFIX = 'group.'
 CUSTOM_KEY_PREFIX = 'custom.'
+TOP_LEVEL_KEY = 'top'  # An item outside every section.
 APP_REQUIRED_KEYS = frozenset(
     {'id', 'name', 'origin', 'url', 'path', 'thirdParty', 'capabilities', 'installedAt', 'updatedAt'}
 )
@@ -319,7 +320,7 @@ def _sections(value, *, label: str) -> list[str]:
 
 
 def _placement(value, *, label: str, sections: list[str]) -> dict[str, str]:
-    """Item path to the section that holds it. Only a known section is accepted."""
+    """Item path to the section that holds it, or `top`. Only a known section is accepted."""
     if not isinstance(value, dict):
         raise OverlayValidationError(f'{label} must be an object.')
     if len(value) > MAX_PLACEMENTS:
@@ -329,7 +330,8 @@ def _placement(value, *, label: str, sections: list[str]) -> dict[str, str]:
         path = _navigation_token(key, label=f'{label} key', allow_reserved=True)
         section = _navigation_token(target, label=f'{label}["{_shown(path)}"]', allow_reserved=True)
         custom = section.startswith(CUSTOM_KEY_PREFIX) and section[len(CUSTOM_KEY_PREFIX):] in sections
-        if not (custom or (section.startswith(GROUP_KEY_PREFIX) and len(section) > len(GROUP_KEY_PREFIX))):
+        group = section.startswith(GROUP_KEY_PREFIX) and len(section) > len(GROUP_KEY_PREFIX)
+        if not (custom or group or section == TOP_LEVEL_KEY):
             raise OverlayValidationError(f'{label}["{_shown(path)}"] must name a section.')
         cleaned[path] = section
     return cleaned

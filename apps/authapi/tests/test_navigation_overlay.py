@@ -628,7 +628,7 @@ class NavigationOverlayApiTests(TestCase):
             order=['group.main', 'app0', 'custom.work'],
             titles={'app0': 'Team notes', 'custom.work': 'Work', 'group.main': 'Main'},
             sections=['work'],
-            placement={'app0': 'custom.work', '/home': 'group.main'},
+            placement={'app0': 'custom.work', '/home': 'group.main', '/docs': 'top'},
             **extra,
         )
 
