@@ -80,6 +80,8 @@ These optional fields hold the layout a person builds in the Shellui navigation 
 
 A title with control or invisible characters is rejected, and so is an unknown field inside a section.
 
+`pinnedPaths` is optional. It lists the installed apps shown in the sidebar, with the same rules as `hiddenPaths`. A document without it shows every installed app.
+
 ## Capabilities
 
 A third-party app may list only these names: `theme`, `locale`, `ui`, `navigate`, `storage`, and `ai`.
@@ -93,6 +95,7 @@ identity-service rejects the `PUT` before it writes a row when a limit is exceed
 - The raw body is larger than `64 KB`
 - `installedApps` has more than 100 entries
 - `order` or `hiddenPaths` has more than 200 entries
+- `pinnedPaths` has more than 100 entries
 
 A rejected `PUT` leaves the previous document in place.
 

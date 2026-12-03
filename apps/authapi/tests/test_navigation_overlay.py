@@ -123,6 +123,22 @@ class NavigationOverlayApiTests(TestCase):
         self.assertFalse(UserNavigationOverlay.objects.exists())
         self.assertIsNone(self._get().data)
 
+    def test_pinned_paths_are_optional_and_checked(self):
+        legacy = self._put(_overlay())
+        self.assertEqual(legacy.status_code, 200, legacy.data)
+        self.assertNotIn('pinnedPaths', legacy.data)
+
+        pinned = self._put(_overlay(pinnedPaths=['app0']), if_match=self._etag(legacy))
+        self.assertEqual(pinned.status_code, 200, pinned.data)
+        self.assertEqual(pinned.data['pinnedPaths'], ['app0'])
+        self.assertEqual(self._get().data['pinnedPaths'], ['app0'])
+
+        etag = self._etag(pinned)
+        for bad in ('app0', ['app0', 'app0'], ['../x'], [f'p{index}' for index in range(101)]):
+            refused = self._put(_overlay(pinnedPaths=bad), if_match=etag)
+            self.assertEqual(refused.status_code, 400, bad)
+        self.assertEqual(self._get().data['pinnedPaths'], ['app0'])
+
     def test_users_cannot_read_or_write_each_others_overlay(self):
         created = self._put(_overlay())
         self.assertEqual(created.status_code, 200)
