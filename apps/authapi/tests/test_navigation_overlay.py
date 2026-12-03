@@ -668,6 +668,9 @@ class NavigationOverlayApiTests(TestCase):
             'section missing paths': {'sections': [{'id': 'custom:x', 'title': 'X'}]},
             'duplicate section': {'sections': [section, section]},
             'duplicate path in section': {'sections': [{**section, 'paths': ['a', 'a']}]},
+            'path in two sections': {
+                'sections': [section, {**section, 'id': 'custom:y', 'paths': ['a']}, {**section, 'id': 'custom:z', 'paths': ['a']}]
+            },
             'too many paths': {'sections': [{**section, 'paths': [f'p{i}' for i in range(101)]}]},
             'too many sections': {'sections': [{**section, 'id': f'custom:s{i}'} for i in range(13)]},
             'deleted custom section': {'deletedSectionIds': ['custom:x']},
@@ -678,3 +681,14 @@ class NavigationOverlayApiTests(TestCase):
                 response = self._put({**self._layout(), **patch})
                 self.assertEqual(response.status_code, 400, (name, response.content))
         self.assertEqual(self._get().data['titles']['app0'], 'Team notes')
+
+    def test_a_path_in_two_sections_is_refused_with_a_clear_message(self):
+        sections = [
+            {'id': 'custom:one', 'title': 'One', 'paths': ['app0']},
+            {'id': 'custom:two', 'title': 'Two', 'paths': ['app0']},
+        ]
+        response = self._put(_overlay(sections=sections))
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('another section', response.json()['error'])
+        distinct = [sections[0], {**sections[1], 'paths': ['other']}]
+        self.assertEqual(self._put(_overlay(sections=distinct)).status_code, 200)

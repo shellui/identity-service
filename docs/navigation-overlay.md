@@ -73,7 +73,7 @@ These optional fields hold the layout a person builds in the Shellui navigation 
 ```
 
 - `titles` maps an item path to a custom title of 1 to 40 visible characters. At most 100 entries.
-- `sections` lists sections the person arranged or created, at most 12. Each has an `id`, a `title` of 1 to 32 visible characters, and `paths`, its members in order (at most 100). A listed section is the whole truth for its members.
+- `sections` lists sections the person arranged or created, at most 12. Each has an `id`, a `title` of 1 to 32 visible characters, and `paths`, its members in order (at most 100). A listed section is the whole truth for its members. A path can be in only one section: a second listing is rejected.
 - A section `id` is `group:<slug>` for a section declared in the shell config, or `custom:<id>` for one the person created. Ids are lowercase letters, digits, `.`, `_` and `-`.
 - `deletedSectionIds` lists `group:<slug>` ids of config sections the person removed, at most 50.
 - `order` may include section ids next to item paths.

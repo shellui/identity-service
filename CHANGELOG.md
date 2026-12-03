@@ -23,6 +23,10 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ## [Unreleased]
 
+### 🛠 Improvements
+
+- The navigation overlay rejects a path that appears in more than one `sections` entry. The shell would show it once, in the first section.
+
 ### ✨ Feature
 
 - The navigation overlay accepts optional `titles`, `sections` and `deletedSectionIds`, so a person can rename items and sections, create and delete sections, and move items between them. Documents without these fields stay valid, and no migration is needed because the overlay is stored as JSON.
