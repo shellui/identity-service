@@ -38,6 +38,7 @@ MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_INSTALLED_APPS = 100
 MAX_ORDER_ENTRIES = 200
 MAX_HIDDEN_PATHS = 200
+MAX_PINNED_PATHS = 100
 MAX_URL_LENGTH = 2048
 MAX_NAME_LENGTH = 120
 MAX_ID_LENGTH = 64
@@ -70,6 +71,7 @@ TOP_LEVEL_KEYS = frozenset(
         'titles',
         'sections',
         'deletedSectionIds',
+        'pinnedPaths',
         'updatedAt',
     }
 )
@@ -515,6 +517,11 @@ def validate_navigation_overlay(data) -> dict:
         document['sections'] = _sections(data['sections'], label='sections')
     if 'deletedSectionIds' in data:
         document['deletedSectionIds'] = _deleted_sections(data['deletedSectionIds'], label='deletedSectionIds')
+    # Optional. A document without it shows every installed app.
+    if 'pinnedPaths' in data:
+        document['pinnedPaths'] = _string_list(
+            data.get('pinnedPaths'), label='pinnedPaths', max_items=MAX_PINNED_PATHS, allow_reserved=False
+        )
     if 'updatedAt' in data:
         document['updatedAt'] = _timestamp(data.get('updatedAt'), label='updatedAt')
     return document
@@ -543,6 +550,7 @@ class NavigationOverlaySerializer(serializers.Serializer):
     titles = serializers.DictField(child=serializers.CharField(max_length=MAX_TITLE_LENGTH), required=False)
     sections = serializers.ListField(child=serializers.DictField(), required=False)
     deletedSectionIds = serializers.ListField(child=serializers.CharField(max_length=MAX_ID_LENGTH), required=False)
+    pinnedPaths = serializers.ListField(child=serializers.CharField(max_length=MAX_PATH_LENGTH), required=False)
     updatedAt = serializers.CharField(required=False, max_length=40)
 
     def to_internal_value(self, data):
