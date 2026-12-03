@@ -56,6 +56,30 @@ Each installed app includes `id`, `name`, `url`, and `capabilities`. `url` is an
 
 `order` and `hiddenPaths` hold navigation paths or app ids. `..`, spaces, and a second scheme are rejected.
 
+## Titles, sections, and deleted sections
+
+These optional fields hold the layout a person builds in the Shellui navigation editor. Omit them and the document is valid as before.
+
+```json
+{
+  "order": ["group:main", "custom:work"],
+  "titles": { "notes": "Team notes" },
+  "sections": [
+    { "id": "group:main", "title": "Main", "paths": ["home"] },
+    { "id": "custom:work", "title": "Work", "paths": ["notes"] }
+  ],
+  "deletedSectionIds": ["group:chrome"]
+}
+```
+
+- `titles` maps an item path to a custom title of 1 to 40 visible characters. At most 100 entries.
+- `sections` lists sections the person arranged or created, at most 12. Each has an `id`, a `title` of 1 to 32 visible characters, and `paths`, its members in order (at most 100). A listed section is the whole truth for its members.
+- A section `id` is `group:<slug>` for a section declared in the shell config, or `custom:<id>` for one the person created. Ids are lowercase letters, digits, `.`, `_` and `-`.
+- `deletedSectionIds` lists `group:<slug>` ids of config sections the person removed, at most 50.
+- `order` may include section ids next to item paths.
+
+A title with control or invisible characters is rejected, and so is an unknown field inside a section.
+
 ## Capabilities
 
 A third-party app may list only these names: `theme`, `locale`, `ui`, `navigate`, `storage`, and `ai`.
