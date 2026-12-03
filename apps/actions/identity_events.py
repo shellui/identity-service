@@ -133,6 +133,23 @@ register_event(
 
 register_event(
     DomainEventType(
+        id='identity.company.mcp_enabled.changed',
+        label='Company MCP policy changed',
+        description=(
+            'A company owner or staff member turned MCP on or off for this company. '
+            'Recorded in the company event log.'
+        ),
+        payload_fields=_USER
+        + (
+            EventFieldDoc('state', 'New policy: on or off', 'off'),
+            EventFieldDoc('previous_state', 'Previous policy: on or off', 'on'),
+        ),
+        webhook=False,
+    )
+)
+
+register_event(
+    DomainEventType(
         id='identity.navigation_overlay.updated',
         label='Navigation overlay updated',
         description=(

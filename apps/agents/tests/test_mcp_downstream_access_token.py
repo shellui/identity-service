@@ -413,6 +413,21 @@ class McpDownstreamAccessTokenTests(TestCase):
         self.assertNotIn('Bearer ', joined)
 
 
+    def test_mint_refuses_when_mcp_is_disabled(self):
+        self.company.mcp_enabled = False
+        self.company.save(update_fields=['mcp_enabled'])
+        token = self._sign(action='storage_list_files')
+        response = _post_mint(
+            self.client,
+            token=token,
+            agent_id=str(self.agent.id),
+            company_id=self.company.id,
+            resource=STORAGE_MCP,
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {'error': 'mcp_disabled'})
+
+
 @override_settings(
     JWT_ISSUER='https://identity.test',
     STORAGE_SERVICE_URL='https://storage.test',
@@ -426,6 +441,7 @@ class McpDownstreamAccessTokenTests(TestCase):
         }
     },
 )
+
 class McpDownstreamAgentRateLimitTests(TestCase):
     @classmethod
     def setUpClass(cls):
