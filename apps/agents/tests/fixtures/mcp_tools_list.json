@@ -1447,6 +1447,7 @@
               "identity.auth.login.failed",
               "identity.auth.login.succeeded",
               "identity.auth.magic_link.requested",
+              "identity.company.mcp_enabled.changed",
               "identity.group.created",
               "identity.group.deleted",
               "identity.group.membership_changed",
