@@ -25,7 +25,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### ✨ Feature
 
-- The navigation overlay accepts optional `titles`, `sections` and `placement`, so a person can rename items and sections, create sections, and move items between them. Documents without these fields stay valid, and no migration is needed because the overlay is stored as JSON.
+- The navigation overlay accepts optional `titles`, `sections` and `deletedSectionIds`, so a person can rename items and sections, create and delete sections, and move items between them. Documents without these fields stay valid, and no migration is needed because the overlay is stored as JSON.
 
 ## [0.16.1] - 2026-12-02
 

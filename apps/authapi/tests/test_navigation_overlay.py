@@ -625,20 +625,24 @@ class NavigationOverlayApiTests(TestCase):
 
     def _layout(self, **extra):
         return _overlay(
-            order=['group.main', 'app0', 'custom.work'],
-            titles={'app0': 'Team notes', 'custom.work': 'Work', 'group.main': 'Main'},
-            sections=['work'],
-            placement={'app0': 'custom.work', '/home': 'group.main', '/docs': 'top'},
+            order=['group:main', 'custom:work', 'app0'],
+            titles={'app0': 'Team notes'},
+            sections=[
+                {'id': 'group:main', 'title': 'Main', 'paths': ['/home']},
+                {'id': 'custom:work', 'title': 'Work', 'paths': ['app0']},
+            ],
+            deletedSectionIds=['group:chrome'],
             **extra,
         )
 
-    def test_a_layout_with_titles_sections_and_placement_round_trips(self):
+    def test_a_layout_with_titles_sections_and_deletions_round_trips(self):
         response = self._put(self._layout())
         self.assertEqual(response.status_code, 200, response.content)
         stored = self._get().data
         self.assertEqual(stored['titles']['app0'], 'Team notes')
-        self.assertEqual(stored['sections'], ['work'])
-        self.assertEqual(stored['placement']['app0'], 'custom.work')
+        self.assertEqual(stored['sections'][1], {'id': 'custom:work', 'title': 'Work', 'paths': ['app0']})
+        self.assertEqual(stored['deletedSectionIds'], ['group:chrome'])
+        self.assertIn('custom:work', stored['order'])
 
     def test_a_document_without_the_new_fields_stays_valid(self):
         self.assertEqual(self._put(_overlay()).status_code, 200)
@@ -646,27 +650,31 @@ class NavigationOverlayApiTests(TestCase):
 
     def test_invalid_editor_fields_are_refused_and_keep_the_stored_layout(self):
         self.assertEqual(self._put(self._layout()).status_code, 200)
+        section = {'id': 'custom:x', 'title': 'X', 'paths': []}
         cases = {
-            'title too long': {'titles': {'app0': 'x' * 121}},
+            'title too long': {'titles': {'app0': 'x' * 41}},
             'blank title': {'titles': {'app0': '   '}},
             'invisible title': {'titles': {'app0': 'a\u202eb'}},
             'control title': {'titles': {'app0': 'a\nb'}},
             'title not a string': {'titles': {'app0': 3}},
             'titles not an object': {'titles': ['x']},
-            'title for a missing section': {'titles': {'custom.gone': 'Gone'}},
             'bad title key': {'titles': {'a b': 'x'}},
-            'too many titles': {'titles': {f'p{i}': 'x' for i in range(201)}},
-            'duplicate section': {'sections': ['work', 'work']},
-            'dotted section id': {'sections': ['a.b']},
-            'too many sections': {'sections': [f's{i}' for i in range(21)]},
-            'placement in a missing section': {'placement': {'app0': 'custom.gone'}},
-            'placement in a plain path': {'placement': {'app0': 'home'}},
-            'placement not an object': {'placement': 'x'},
-            'too many placements': {'placement': {f'p{i}': 'group.main' for i in range(201)}},
+            'too many titles': {'titles': {f'p{i}': 'x' for i in range(101)}},
+            'sections not a list': {'sections': {}},
+            'section title too long': {'sections': [{**section, 'title': 'x' * 33}]},
+            'section bad id': {'sections': [{**section, 'id': 'work'}]},
+            'section upper id': {'sections': [{**section, 'id': 'custom:Work'}]},
+            'section extra field': {'sections': [{**section, 'extra': 1}]},
+            'section missing paths': {'sections': [{'id': 'custom:x', 'title': 'X'}]},
+            'duplicate section': {'sections': [section, section]},
+            'duplicate path in section': {'sections': [{**section, 'paths': ['a', 'a']}]},
+            'too many paths': {'sections': [{**section, 'paths': [f'p{i}' for i in range(101)]}]},
+            'too many sections': {'sections': [{**section, 'id': f'custom:s{i}'} for i in range(13)]},
+            'deleted custom section': {'deletedSectionIds': ['custom:x']},
+            'deleted not a list': {'deletedSectionIds': 'group:x'},
         }
         for name, patch in cases.items():
             with self.subTest(name):
-                body = {**self._layout(), **patch}
-                response = self._put(body)
+                response = self._put({**self._layout(), **patch})
                 self.assertEqual(response.status_code, 400, (name, response.content))
         self.assertEqual(self._get().data['titles']['app0'], 'Team notes')

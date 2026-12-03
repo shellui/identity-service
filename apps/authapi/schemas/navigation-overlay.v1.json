@@ -27,24 +27,23 @@
     },
     "titles": {
       "type": "object",
-      "description": "Optional custom titles keyed by item path or section key.",
-      "maxProperties": 200,
+      "description": "Optional custom item titles keyed by item path.",
+      "maxProperties": 100,
       "propertyNames": { "minLength": 1, "maxLength": 200 },
-      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 120 }
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 40 }
     },
     "sections": {
       "type": "array",
-      "description": "Optional ids of sections the person created. The section key is custom.<id> and its title is in titles.",
-      "maxItems": 20,
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-      "uniqueItems": true
+      "description": "Optional sections the person arranged or created. A section lists its member paths in order and is the whole truth for them. order may also hold section ids. Ids are group:<slug> for a section of the shell config and custom:<id> for a new one.",
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/section" }
     },
-    "placement": {
-      "type": "object",
-      "description": "Optional item path to the section key that holds it: group.<slug> for a section of the shell config, custom.<id>, or top for no section.",
-      "maxProperties": 200,
-      "propertyNames": { "minLength": 1, "maxLength": 200 },
-      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 }
+    "deletedSectionIds": {
+      "type": "array",
+      "description": "Optional ids (group:<slug>) of shell config sections the person removed. Their items move out of any section.",
+      "maxItems": 50,
+      "items": { "type": "string", "pattern": "^group:[a-z0-9][a-z0-9._-]{0,62}$" },
+      "uniqueItems": true
     },
     "updatedAt": {
       "type": "string",
@@ -54,6 +53,21 @@
     }
   },
   "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "paths"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^(group|custom):[a-z0-9][a-z0-9._-]{0,62}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "paths": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "uniqueItems": true
+        }
+      }
+    },
     "installedApp": {
       "type": "object",
       "additionalProperties": false,
