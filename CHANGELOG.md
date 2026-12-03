@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.16.1] - 2026-12-02
+
+### 🛠 Improvements
+
+- GitHub sign-in callback makes fewer outbound GitHub calls (userinfo fetched once).
+
 ## [0.16.0] - 2026-12-02
 
 ### ✨ Feature

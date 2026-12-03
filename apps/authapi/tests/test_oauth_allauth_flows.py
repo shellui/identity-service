@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 
 from apps.authapi.oauth import build_authorize_url, exchange_code_for_token
+from apps.authapi.oauth_allauth import exchange_allauth_code
 from apps.authapi.oauth_user import extract_oauth_profile, resolve_oauth_user
 from apps.companies.models import Company, CompanyOAuthClient
 
@@ -62,3 +63,35 @@ class OAuthAllauthFlowTests(TestCase):
         )
         self.assertEqual(bundle.access_token, 'at')
         self.assertEqual(mocked.call_count, 1)
+        # The profile is loaded once, by `fetch_provider_userinfo`, not during the code exchange.
+        self.assertIs(mocked.call_args.kwargs['fetch_userinfo'], False)
+
+    def _exchange_with_mock_adapter(self, **kwargs):
+        adapter = MagicMock()
+        adapter.get_access_token_data.return_value = {'access_token': 'at'}
+        request = self.factory.get('/api/v1/oauth/callback', {'code': 'the-code'})
+        request.session = {}
+        with (
+            patch('apps.authapi.oauth_allauth.get_identity_oauth2_adapter', return_value=adapter),
+            patch('apps.authapi.oauth_allauth.bind_oauth_social_app'),
+            patch('apps.authapi.oauth_allauth.oauth_allauth_request'),
+        ):
+            result = exchange_allauth_code(
+                request,
+                social_app=self.github_app,
+                redirect_uri='https://auth.example.com/api/v1/oauth/callback',
+                **kwargs,
+            )
+        return adapter, result
+
+    def test_exchange_allauth_code_skips_userinfo_when_asked(self):
+        adapter, (sociallogin, data) = self._exchange_with_mock_adapter(fetch_userinfo=False)
+        self.assertIsNone(sociallogin)
+        self.assertEqual(data, {'access_token': 'at'})
+        adapter.complete_login.assert_not_called()
+
+    def test_exchange_allauth_code_loads_userinfo_by_default(self):
+        adapter, (sociallogin, data) = self._exchange_with_mock_adapter()
+        self.assertIs(sociallogin, adapter.complete_login.return_value)
+        self.assertEqual(data, {'access_token': 'at'})
+        adapter.complete_login.assert_called_once()
