@@ -82,7 +82,7 @@ def schedule_staff_revoked_logout_on_delete(sender, instance, **kwargs):
     """
     if not getattr(instance, 'pk', None):
         return
-    if not instance.is_active or not _admin_staff(instance.is_staff, instance.is_superuser):
+    if not _admin_staff(instance.is_staff, instance.is_superuser):
         return
     from apps.federation.backchannel import staff_admin_clients
 

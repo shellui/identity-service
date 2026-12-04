@@ -258,20 +258,35 @@ class StaffRevokedLogoutTests(_CryptoMixin, TestCase):
         self._assert_deleted_staff_token(post, user_id)
 
     @patch('apps.federation.backchannel.requests.post')
-    def test_admin_delete_queryset_sends_for_active_staff_only(self, post):
+    def test_admin_delete_queryset_sends_for_staff_including_inactive(self, post):
         target = User.objects.create_user('batch', 'batch@shellui.test', 'pw', is_staff=True, is_active=True)
         plain = User.objects.create_user('plain', 'plain@shellui.test', 'pw', is_active=True)
         inactive = User.objects.create_user(
             'off', 'off@shellui.test', 'pw', is_staff=True, is_active=False
         )
-        user_id = target.pk
         admin = UserAdmin(User, AdminSite())
         request = RequestFactory().post('/')
         request.user = self.user
         with self.captureOnCommitCallbacks(execute=True):
             admin.delete_queryset(request, User.objects.filter(pk__in=[target.pk, plain.pk, inactive.pk]))
+        self.assertFalse(User.objects.filter(pk__in=[target.pk, plain.pk, inactive.pk]).exists())
+        subs = {_payload(call.kwargs['data']['logout_token'])['sub'] for call in post.call_args_list}
+        self.assertEqual(subs, {str(target.pk), str(inactive.pk)})
+        self.assertEqual(post.call_count, 4)
+        for call in post.call_args_list:
+            raw = _payload(call.kwargs['data']['logout_token'])
+            self.assertEqual(raw['events'], {LOGOUT_EVENT: {'reason': 'staff_revoked'}})
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_delete_inactive_staff_sends_after_the_row_is_gone(self, post):
+        target = User.objects.create_user('idle', 'idle@shellui.test', 'pw', is_staff=True, is_active=False)
+        user_id = target.pk
+        admin = UserAdmin(User, AdminSite())
+        request = RequestFactory().post('/')
+        request.user = self.user
+        with self.captureOnCommitCallbacks(execute=True):
+            admin.delete_model(request, target)
         self._assert_deleted_staff_token(post, user_id)
-        self.assertFalse(User.objects.filter(pk__in=[plain.pk, inactive.pk]).exists())
 
     @patch('apps.federation.backchannel.requests.post')
     def test_self_service_delete_sends_after_commit(self, post):
