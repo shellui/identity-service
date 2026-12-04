@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from .models import Company, CompanyInvitation, CompanyMembership
@@ -20,6 +21,7 @@ User = get_user_model()
 ERROR_ACCESS_PENDING = 'access_pending'
 ERROR_ACCESS_DENIED = 'access_denied'
 ERROR_INVITATION_REVOKED = 'invitation_revoked'
+ERROR_LAST_ENABLED_OWNER = 'last_enabled_owner'
 
 MSG_ACCESS_PENDING = (
     'Your account was created and is waiting for an administrator to grant access.'
@@ -130,15 +132,55 @@ def is_company_access_enabled(company: Company, user) -> bool:
     return bool(membership and membership.is_enabled)
 
 
+def accessible_companies(user):
+    """Companies this person can use.
+
+    An enabled membership counts. So does an owner with no membership row, which Django admin
+    can attach. A disabled membership does not, including when that person is an owner.
+    """
+    user_id = getattr(user, 'pk', None)
+    if not user_id:
+        return Company.objects.none()
+    enabled = CompanyMembership.objects.filter(
+        company=OuterRef('pk'),
+        user_id=user_id,
+        is_enabled=True,
+    )
+    any_row = CompanyMembership.objects.filter(company=OuterRef('pk'), user_id=user_id)
+    return Company.objects.filter(Exists(enabled) | (Q(owners=user) & ~Exists(any_row))).distinct()
+
+
+def is_last_enabled_owner(company: Company, user) -> bool:
+    """True when ``user`` is the only owner who still has access to ``company``."""
+    user_id = getattr(user, 'pk', None)
+    if not user_id or not getattr(company, 'pk', None):
+        return False
+    owner_ids = list(company.owners.values_list('pk', flat=True))
+    if user_id not in owner_ids:
+        return False
+    flags = dict(
+        CompanyMembership.objects.filter(company=company, user_id__in=owner_ids).values_list(
+            'user_id', 'is_enabled'
+        )
+    )
+    # No membership row: Django admin may have attached the owner without one, and that still counts.
+    enabled_ids = [owner_id for owner_id in owner_ids if flags.get(owner_id, True)]
+    return enabled_ids == [user_id]
+
+
 def set_company_access(company: Company, user, *, enabled: bool) -> CompanyMembership:
-    """Ensure membership exists and set per-company access. Does not touch User.is_active."""
+    """Ensure membership exists and set per-company access. Does not touch User.is_active.
+
+    Saving the row as disabled revokes this company's refresh sessions and personal access tokens.
+    """
+    enabled = bool(enabled)
     membership, _created = CompanyMembership.objects.get_or_create(
         company=company,
         user=user,
-        defaults={'is_enabled': bool(enabled)},
+        defaults={'is_enabled': enabled},
     )
-    if membership.is_enabled != bool(enabled):
-        membership.is_enabled = bool(enabled)
+    if membership.is_enabled != enabled:
+        membership.is_enabled = enabled
         membership.save(update_fields=['is_enabled', 'updated_at'])
     return membership
 

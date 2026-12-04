@@ -11,8 +11,17 @@ from apps.companies.models import CompanyMembership
 
 @receiver(post_save, sender=CompanyMembership)
 def membership_access_changed(sender, instance: CompanyMembership, **kwargs):
-    if not instance.is_enabled:
-        invalidate_agents_for_user_company(user_id=instance.user_id, company_id=instance.company_id)
+    if instance.is_enabled:
+        return
+    invalidate_agents_for_user_company(user_id=instance.user_id, company_id=instance.company_id)
+    # None: the row was just created disabled (no previous row). True: it was enabled.
+    # False: it was already disabled, so tokens were revoked on the earlier transition.
+    was_enabled = getattr(instance, '_access_was_enabled', None)
+    if was_enabled is False:
+        return
+    from apps.authapi.account_lifecycle import invalidate_user_company_auth_state
+
+    invalidate_user_company_auth_state(instance.user_id, instance.company_id)
 
 
 @receiver(post_delete, sender=CompanyMembership)

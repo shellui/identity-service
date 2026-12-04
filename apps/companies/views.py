@@ -7,8 +7,10 @@ from rest_framework.response import Response
 from apps.actions.emit import emit_event_if_rules
 from apps.actions.user_hooks import emit_profile_snapshots, snapshot_profiles_for_ids
 
+from apps.agents.mcp_signin import is_company_member
 from apps.agents.permissions import is_agent_request
 
+from .access import accessible_companies
 from .models import Company
 from .serializers import CompanySerializer, CompanyUpdateSerializer
 
@@ -64,14 +66,16 @@ class CompanyViewSet(
     queryset = Company.objects.none()
 
     def get_queryset(self):
-        return Company.objects.filter(members=self.request.user)
+        return accessible_companies(self.request.user)
 
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
         company = self.get_object()
-        is_owner = company.owners.filter(pk=request.user.pk).exists()
+        is_owner = company.owners.filter(pk=request.user.pk).exists() and is_company_member(
+            company, request.user
+        )
         is_staff = bool(
             getattr(request.user, 'is_staff', False) or getattr(request.user, 'is_superuser', False)
         )

@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.16.4] - 2026-12-04
+
+### 🔒 Security
+
+- Turning company access off revokes that company's refresh sessions and personal access tokens. This includes a membership row created already disabled, and a Django admin save. When a membership row exists, access follows `CompanyMembership.is_enabled`, including for an owner. An owner with no membership row is still accepted.
+- Company list, company detail, company update, and `GET /api/v1/companies/{id}/plan` use that same rule. A disabled owner or member cannot read or change the company with a shell access token.
+- Refresh locks the membership row and checks it again before minting a session, so a refresh that overlaps a disable does not leave a session that works after access comes back.
+- A revoked personal access token or refresh token returns 401.
+- Staff and owners cannot disable the last enabled owner of a company (`409`, `last_enabled_owner`).
+
 ## [0.16.3] - 2026-12-03
 
 ### ✨ Feature
