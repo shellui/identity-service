@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
+import uuid
+from datetime import timedelta
 from unittest.mock import patch
 
 import jwt
@@ -12,15 +14,20 @@ from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.test import Client, RequestFactory, TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.authapi.account_lifecycle import delete_user_account
 from apps.authapi.admin import UserAdmin
+from apps.authapi.models import RefreshTokenSession
 from apps.authapi.views import _issue_shellui_tokens
 from apps.companies.access import set_company_access
 from apps.companies.models import Company
 from apps.federation.backchannel import LOGOUT_EVENT, send_backchannel_logout
 from apps.federation.signing import issuer, sign_rs256
+from apps.federation.tasks import LOGOUT_RETRY_DELAYS
 from apps.federation.tests.test_federation import _CryptoMixin
+from config.celery import app as celery_app
 
 User = get_user_model()
 
@@ -209,8 +216,9 @@ class StaffRevokedLogoutTests(_CryptoMixin, TestCase):
         callbacks[0]()
         self.assertEqual(post.call_count, 2)
 
+    @patch('apps.federation.backchannel.time.sleep')
     @patch('apps.federation.backchannel.requests.post')
-    def test_http_failure_is_logged_and_the_save_stands(self, post):
+    def test_http_failure_is_logged_and_the_save_stands(self, post, sleep):
         post.side_effect = requests.ConnectionError('down')
         self.user.is_active = False
         with self.assertLogs('apps.federation.backchannel', level='WARNING'):
@@ -218,6 +226,51 @@ class StaffRevokedLogoutTests(_CryptoMixin, TestCase):
                 self.user.save()
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
+        # Two staff clients, one try plus one sleep per backoff step.
+        self.assertEqual(post.call_count, 2 * (len(LOGOUT_RETRY_DELAYS) + 1))
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], list(LOGOUT_RETRY_DELAYS) * 2)
+
+    @patch('apps.federation.backchannel.time.sleep')
+    @patch('apps.federation.backchannel.requests.post')
+    def test_transient_network_error_retries_then_sends(self, post, sleep):
+        post.side_effect = [requests.Timeout('slow'), requests.ConnectionError('down'), None]
+        with override_settings(OIDC_CLIENTS=[_client('saas-admin', STAFF_URI, staff=True)]):
+            self._save(self.user, is_staff=False)
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], list(LOGOUT_RETRY_DELAYS[:2]))
+        tokens = [call.kwargs['data']['logout_token'] for call in post.call_args_list]
+        self.assertEqual(len(set(tokens)), 1)
+        self.assertEqual(_payload(tokens[-1])['events'], {LOGOUT_EVENT: {'reason': 'staff_revoked'}})
+
+    @patch('apps.federation.backchannel.time.sleep')
+    @patch('apps.federation.backchannel.requests.post')
+    def test_non_network_request_error_is_not_retried(self, post, sleep):
+        post.side_effect = requests.RequestException('bad')
+        with self.assertLogs('apps.federation.backchannel', level='WARNING'):
+            self._save(self.user, is_active=False)
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_not_called()
+
+    @override_settings(CELERY_BROKER_URL='redis://broker:6379/9')
+    @patch('apps.federation.tasks.send_staff_revoked_logout_task.delay')
+    @patch('apps.federation.backchannel.requests.post')
+    def test_broker_enqueues_the_celery_task(self, post, delay):
+        self.assertIn('federation.send_staff_revoked_logout', celery_app.tasks)
+        self._save(self.user, is_staff=False)
+        post.assert_not_called()
+        delay.assert_called_once()
+        user_id, client_ids = delay.call_args.args
+        self.assertEqual(user_id, self.user.pk)
+        self.assertEqual(client_ids, ['saas-admin', 'email-admin'])
+
+    @override_settings(CELERY_BROKER_URL='redis://broker:6379/9')
+    @patch('apps.federation.tasks.send_staff_revoked_logout_task.delay', side_effect=RuntimeError('broker down'))
+    @patch('apps.federation.backchannel.requests.post')
+    def test_enqueue_failure_sends_inline(self, post, delay):
+        with self.assertLogs('apps.federation.signals', level='ERROR'):
+            self._save(self.user, is_staff=False)
+        delay.assert_called_once()
+        self.assertEqual(post.call_count, 2)
 
     @patch('apps.federation.backchannel.requests.post')
     def test_empty_issuer_and_missing_uri_do_not_post(self, post):
@@ -312,6 +365,87 @@ class StaffRevokedLogoutTests(_CryptoMixin, TestCase):
             )
         self.assertEqual(response.status_code, 204, getattr(response, 'data', response.content))
         self._assert_deleted_staff_token(post, user_id)
+
+    def _live_session(self, user, *, jti: str, hours: int = 1, revoked: bool = False):
+        company = Company.objects.create(name=jti, slug=jti)
+        return RefreshTokenSession.objects.create(
+            user=user,
+            company=company,
+            jti=jti,
+            family_id=uuid.uuid4(),
+            expires_at=timezone.now() + timedelta(hours=hours),
+            revoked_at=timezone.now() if revoked else None,
+        )
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_clearing_staff_and_deleting_in_one_transaction_sends(self, post):
+        user_id = self.user.pk
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                self.user.is_staff = False
+                self.user.is_superuser = False
+                self.user.save()
+                self.user.delete()
+        self._assert_deleted_staff_token(post, user_id)
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_delete_uses_stored_staff_flags_when_the_instance_was_cleared(self, post):
+        user_id = self.user.pk
+        self.user.is_staff = False
+        self.user.is_superuser = False
+        with self.captureOnCommitCallbacks(execute=True):
+            self.user.delete()
+        self._assert_deleted_staff_token(post, user_id)
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_deactivating_and_deleting_in_one_transaction_sends(self, post):
+        member = User.objects.create_user('mina-off', 'mina-off@shellui.test', 'pw', is_active=True)
+        user_id = member.pk
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                member.is_active = False
+                member.save()
+                member.delete()
+        self._assert_deleted_staff_token(post, user_id)
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_delete_of_non_staff_with_a_live_session_sends(self, post):
+        member = User.objects.create_user('sess', 'sess@shellui.test', 'pw')
+        self._live_session(member, jti='sess-jti')
+        user_id = member.pk
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_user_account(member, source='test')
+        self._assert_deleted_staff_token(post, user_id)
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_queryset_delete_of_non_staff_with_a_live_session_sends(self, post):
+        member = User.objects.create_user('batch-sess', 'batch-sess@shellui.test', 'pw')
+        self._live_session(member, jti='batch-sess-jti')
+        user_id = member.pk
+        with self.captureOnCommitCallbacks(execute=True):
+            User.objects.filter(pk=user_id).delete()
+        self._assert_deleted_staff_token(post, user_id)
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_restored_activation_then_delete_does_not_send(self, post):
+        member = User.objects.create_user('back', 'back@shellui.test', 'pw', is_active=True)
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                member.is_active = False
+                member.save()
+                member.is_active = True
+                member.save()
+                member.delete()
+        post.assert_not_called()
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_delete_of_non_staff_without_a_live_session_does_not_send(self, post):
+        member = User.objects.create_user('quiet', 'quiet@shellui.test', 'pw')
+        self._live_session(member, jti='expired-jti', hours=-1)
+        self._live_session(member, jti='revoked-jti', revoked=True)
+        with self.captureOnCommitCallbacks(execute=True):
+            member.delete()
+        post.assert_not_called()
 
     @patch('apps.federation.backchannel.requests.post')
     def test_ordinary_logout_does_not_send_outside_the_provider_role(self, post):

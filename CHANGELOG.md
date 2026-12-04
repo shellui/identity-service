@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.16.6] - 2026-12-04
+
+### 🐛 Bug Fixes
+
+- Staff revocation back-channel logout retries a transient network error after 1s, 2s, and 4s, then logs it. The account change stands. When Redis is configured, Celery task `federation.send_staff_revoked_logout` sends it.
+- Deleting an account that had staff access or a live session sends that logout. A delete in the same transaction as clearing `is_staff`, `is_superuser`, or `is_active` sends it too.
+
 ## [0.16.5] - 2026-12-04
 
 ### ✨ Feature
