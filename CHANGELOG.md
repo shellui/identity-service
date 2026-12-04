@@ -21,6 +21,24 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.16.5] - 2026-12-04
+
+### ✨ Feature
+
+- When an operator removes staff access or turns an account off, identity sends a back-channel logout to each service admin client. Staff access is `is_staff` or `is_superuser`: the token goes out when that access goes from on to off, and when `User.is_active` goes from on to off. The logout event carries `reason` `staff_revoked`, so the service turns that admin off and deletes their sessions. The send runs after the database commit, from Django admin and from any other save of those flags. Deleting a staff or superuser account, active or not, sends the same token, using the user id captured before the row is removed. `POST /api/v1/logout` still sends an empty event object. See [Instance roles](docs/instance-roles.md#django-admin-sign-in-for-services).
+
+### 📚 Documentation
+
+- The navigation overlay page matches the API: one document per user and company, third-party apps only (`thirdParty` must be true), and the `auth` capability is not accepted.
+
+### 🏗 Chore
+
+- `shellui-django` 0.10.3 (was 0.10.1). Identity does not install `shellui_django.admin_sso`, so migration `0002_adminssosession` is not applied here.
+
+### 🔒 Security
+
+- The image entrypoint stays root only to `chown` `/app/data` and drop to `appuser` with `setpriv`. Gunicorn and Celery run as `appuser`. The image does not set `USER`, so an existing root-owned volume can still be chowned. Trivy `DS-0002` stays ignored for that reason.
+
 ## [0.16.4] - 2026-12-04
 
 ### 🔒 Security

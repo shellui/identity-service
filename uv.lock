@@ -486,7 +486,7 @@ wheels = [
 
 [[package]]
 name = "identity-service"
-version = "0.16.4"
+version = "0.16.5"
 source = { virtual = "." }
 dependencies = [
     { name = "celery" },
@@ -535,7 +535,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.2.0" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "sentry-sdk", specifier = "==2.77.0" },
-    { name = "shellui-django", extras = ["mcp", "otel"], specifier = "==0.10.1" },
+    { name = "shellui-django", extras = ["mcp", "otel"], specifier = "==0.10.3" },
     { name = "whitenoise", specifier = "==6.12.0" },
 ]
 
@@ -1277,15 +1277,15 @@ wheels = [
 
 [[package]]
 name = "shellui-django"
-version = "0.10.1"
+version = "0.10.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "djangorestframework" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1d/cb/a97c242368a7c3dbd8abf5fd228055c3c5edb21758c521147f68909816ef/shellui_django-0.10.1.tar.gz", hash = "sha256:4b4dc48fc347ebcf289d5d026893564d2ea3a6dddd988c6e5fa511cc31f722cf", size = 94570, upload-time = "2026-12-01T15:15:56.856Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/5a/5a340b7a5e7267d2f05e7e350e37c303004f64a5e2a7ac88b217d6592ead/shellui_django-0.10.3.tar.gz", hash = "sha256:86353e7213432a0eba82580c18e28bdae7e330c3ab53c59a30a27ffb6dd84b4c", size = 103726, upload-time = "2026-12-04T10:31:26.302Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/ea/0fa2e38051dbbee50e4f9740ec880dda2ca856b0fa6872aa4032c0140bc2/shellui_django-0.10.1-py3-none-any.whl", hash = "sha256:a1890e06c0f9f476773e1eaafa204d3cc0e23346e4bd106fceca8f3adcb5d58c", size = 71635, upload-time = "2026-12-01T15:15:55.647Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/bf/f4e27fc38988691b3c16393b45cb1c25b934a7a01380924930bdc025c50f/shellui_django-0.10.3-py3-none-any.whl", hash = "sha256:3784fe8d498d4ace870a70b063cc785fd7ce4c1da6063d2274b496c1a75f7861", size = 76861, upload-time = "2026-12-04T10:31:25.052Z" },
 ]
 
 [package.optional-dependencies]

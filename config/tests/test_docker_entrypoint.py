@@ -70,9 +70,11 @@ _ONESHOT_STUB = textwrap.dedent(
 )
 
 # Drops the privilege options and runs the command, like the real setpriv.
+# The log line keeps the reuid so tests can see which user the command runs as.
 _SETPRIV_STUB = textwrap.dedent(
     '''\
     #!/usr/bin/env bash
+    echo "setpriv $*" >> "${STUB_LOG}"
     while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
     shift
     exec "$@"
@@ -132,6 +134,24 @@ class DockerEntrypointTests(SimpleTestCase):
     def celery_started(self, subcommand):
         token = f' {subcommand} '
         return [line for line in self.started('celery') if token in f' {line} ']
+
+    def setpriv_lines(self, argv0, extra=None, user='appuser'):
+        needle = f' {argv0}'
+        lines = []
+        prefix = f'setpriv --reuid={user} --regid={user} '
+        for line in self.calls():
+            if not line.startswith(prefix) or needle not in f' {line}':
+                continue
+            if extra is not None and extra not in line:
+                continue
+            lines.append(line)
+        return lines
+
+    def assert_only_via_setpriv(self, argv0, user='appuser'):
+        direct = self.started(argv0)
+        wrapped = self.setpriv_lines(argv0, user=user)
+        self.assertTrue(direct, self.calls())
+        self.assertEqual(len(direct), len(wrapped), self.calls())
 
     def wait_for(self, predicate, timeout=10):
         deadline = time.monotonic() + timeout
@@ -376,6 +396,30 @@ class DockerEntrypointTests(SimpleTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('worker mode needs REDIS_URL', result.stderr)
         self.assertFalse(self.started('celery'))
+
+    def test_web_and_worker_commands_run_as_appuser(self):
+        web = self.run_entrypoint(REDIS_URL='redis://redis:6379/0', STUB_GUNICORN_EXIT='0')
+        self.assertEqual(web.returncode, 1, web.stderr)
+        self.assert_only_via_setpriv('gunicorn')
+        self.assert_only_via_setpriv('celery')
+        self.assertTrue(self.setpriv_lines('celery', ' worker'))
+        self.assertTrue(self.setpriv_lines('celery', ' beat'))
+        self.assert_only_via_setpriv('python')
+        self.assertTrue(self.setpriv_lines('python', 'migrate'))
+        self.assertTrue(self.setpriv_lines('python', 'check --deploy'))
+        self.assertTrue(self.started('chown'))
+        self.assertFalse(self.setpriv_lines('chown'))
+
+        self.log.write_text('')
+        worker = self.run_entrypoint('worker', REDIS_URL='redis://redis:6379/0', STUB_CELERY_EXIT='0')
+        self.assertEqual(worker.returncode, 1, worker.stderr)
+        self.assert_only_via_setpriv('celery')
+        self.assertTrue(self.setpriv_lines('celery', ' worker'))
+        self.assertTrue(self.setpriv_lines('celery', ' beat'))
+        self.assertFalse(self.started('gunicorn'))
+        self.assertFalse(self.started('python'))
+        self.assertTrue(self.started('chown'))
+        self.assertFalse(self.setpriv_lines('chown'))
 
     def test_other_command_runs_as_given(self):
         # Not gated on REDIS_URL, so an operator can still run check --deploy or

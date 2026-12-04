@@ -6,6 +6,9 @@
 #   worker  only the scheduler (worker and beat); for a dedicated worker container
 #   other   run the given command as appuser, for example: python manage.py shell
 #
+# This process stays root only to chown the data directory and to setpriv.
+# migrate, check --deploy, gunicorn, and Celery then run as appuser.
+#
 # Production (DEBUG false, the image default) requires REDIS_URL in web and worker modes:
 # without it the entrypoint logs an error and exits 1 before migrations. Redis backs the
 # shared cache (rate limits, logout denylist, OAuth PKCE state, SAML replay protection)
