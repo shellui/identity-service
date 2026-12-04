@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from django.test import SimpleTestCase
@@ -16,6 +17,8 @@ from apps.authapi.navigation_overlay import (
 SCHEMA_DIR = Path(__file__).resolve().parents[1] / 'schemas'
 SCHEMA_PATH = SCHEMA_DIR / 'navigation-overlay.v1.json'
 EXAMPLE_PATH = SCHEMA_DIR / 'shell-navigation-overlay.v1.example.json'
+DOC_PATH = Path(__file__).resolve().parents[3] / 'docs' / 'navigation-overlay.md'
+_JSON_BLOCK = re.compile(r'```json\n(.*?)```', re.DOTALL)
 
 
 class NavigationOverlayContractTests(SimpleTestCase):
@@ -119,6 +122,32 @@ class NavigationOverlayContractTests(SimpleTestCase):
             with self.subTest(app=doc['installedApps'][0]):
                 with self.assertRaises(OverlayValidationError):
                     validate_navigation_overlay(doc)
+
+    def test_published_page_matches_per_user_company_third_party_contract(self):
+        page = DOC_PATH.read_text()
+        lowered = page.lower()
+        self.assertNotIn('firstparty', lowered)
+        for phrase in (
+            'shared by every company',
+            'shared across',
+            'every company that account belongs to',
+            'one json document per account',
+            'cross-company',
+        ):
+            self.assertNotIn(phrase, lowered, phrase)
+        self.assertNotIn('iconUrl', page)
+        self.assertIn('per user and company', lowered)
+        self.assertIn('third-party only', lowered)
+        self.assertIn('`auth` is not accepted', page)
+        documents = []
+        for block in _JSON_BLOCK.findall(page):
+            data = json.loads(block)
+            if isinstance(data, dict) and 'version' in data:
+                documents.append(validate_navigation_overlay(data))
+        self.assertEqual(len(documents), 1)
+        app = documents[0]['installedApps'][0]
+        self.assertIs(app['thirdParty'], True)
+        self.assertNotIn('auth', app['capabilities'])
 
     def test_stray_document_keys_are_refused(self):
         doc = json.loads(json.dumps(self.example))

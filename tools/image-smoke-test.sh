@@ -98,8 +98,12 @@ with urllib.request.urlopen("http://127.0.0.1:8000/health/live", timeout=5) as r
 print("OK: /health/live 200")
 '
 web_procs="$(procs "${WEB}")"
-grep -q '^appuser .*celery -A config' <<<"${web_procs}" || fail 'celery is not running as appuser'
+grep -q '^appuser .*celery -A config --quiet worker' <<<"${web_procs}" || fail 'celery worker is not running as appuser'
+grep -q '^appuser .*celery -A config --quiet beat' <<<"${web_procs}" || fail 'celery beat is not running as appuser'
 grep -q '^appuser .*gunicorn' <<<"${web_procs}" || fail 'gunicorn is not running as appuser'
+if grep -Eq '^root .*(gunicorn|celery)' <<<"${web_procs}"; then
+  fail 'gunicorn or celery is running as root'
+fi
 echo 'OK: gunicorn and celery run as appuser'
 docker exec "${WEB}" python manage.py shell -c '
 from apps.actions import tasks
@@ -123,10 +127,16 @@ docker run -d --name "${WORKER}" --network "${NETWORK}" \
   "${COMMON_ENV[@]}" -e REDIS_URL="${REDIS_URL_SMOKE}" \
   "${IMAGE}" worker >/dev/null
 wait_for_log "${WORKER}" 'identity-service@.* ready\.' 60
-if grep -q gunicorn <<<"$(procs "${WORKER}")"; then
+worker_procs="$(procs "${WORKER}")"
+if grep -q gunicorn <<<"${worker_procs}"; then
   fail 'gunicorn runs in worker mode'
 fi
-echo 'OK: worker ready, no gunicorn'
+grep -q '^appuser .*celery -A config --quiet worker' <<<"${worker_procs}" || fail 'celery worker is not running as appuser'
+grep -q '^appuser .*celery -A config --quiet beat' <<<"${worker_procs}" || fail 'celery beat is not running as appuser'
+if grep -Eq '^root .*(gunicorn|celery)' <<<"${worker_procs}"; then
+  fail 'gunicorn or celery is running as root in worker mode'
+fi
+echo 'OK: worker celery runs as appuser, no gunicorn'
 
 log "4/6 production (DEBUG=false) without REDIS_URL refuses to start"
 # DEBUG=false is the image default; set it explicitly so the step does not depend on it.
