@@ -8,11 +8,13 @@ from unittest.mock import patch
 
 import jwt
 import requests
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.test import Client, TestCase, override_settings
+from django.test import Client, RequestFactory, TestCase, override_settings
 from rest_framework.test import APIClient
 
+from apps.authapi.admin import UserAdmin
 from apps.authapi.views import _issue_shellui_tokens
 from apps.companies.access import set_company_access
 from apps.companies.models import Company
@@ -232,8 +234,61 @@ class StaffRevokedLogoutTests(_CryptoMixin, TestCase):
     def test_staff_client_without_logout_uri_is_skipped(self, post):
         bare = _client('hosting-admin', '', staff=True)
         with override_settings(OIDC_CLIENTS=[bare, _client('region-app', REGION_URI, staff=False)]):
-            self._save(self.user, is_active=False)
+            with self.assertLogs('apps.federation.backchannel', level='WARNING') as logs:
+                self._save(self.user, is_active=False)
         post.assert_not_called()
+        self.assertTrue(any('empty backchannel_logout_uri' in line and 'hosting-admin' in line for line in logs.output))
+
+    def _assert_deleted_staff_token(self, post, user_id):
+        self.assertFalse(User.objects.filter(pk=user_id).exists())
+        self.assertEqual(post.call_count, 2)
+        raw = _payload(post.call_args.kwargs['data']['logout_token'])
+        self.assertEqual(raw['sub'], str(user_id))
+        self.assertEqual(raw['events'], {LOGOUT_EVENT: {'reason': 'staff_revoked'}})
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_admin_delete_model_sends_after_the_row_is_gone(self, post):
+        target = User.objects.create_user('gone', 'gone@shellui.test', 'pw', is_staff=True, is_active=True)
+        user_id = target.pk
+        admin = UserAdmin(User, AdminSite())
+        request = RequestFactory().post('/')
+        request.user = self.user
+        with self.captureOnCommitCallbacks(execute=True):
+            admin.delete_model(request, target)
+        self._assert_deleted_staff_token(post, user_id)
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_admin_delete_queryset_sends_for_active_staff_only(self, post):
+        target = User.objects.create_user('batch', 'batch@shellui.test', 'pw', is_staff=True, is_active=True)
+        plain = User.objects.create_user('plain', 'plain@shellui.test', 'pw', is_active=True)
+        inactive = User.objects.create_user(
+            'off', 'off@shellui.test', 'pw', is_staff=True, is_active=False
+        )
+        user_id = target.pk
+        admin = UserAdmin(User, AdminSite())
+        request = RequestFactory().post('/')
+        request.user = self.user
+        with self.captureOnCommitCallbacks(execute=True):
+            admin.delete_queryset(request, User.objects.filter(pk__in=[target.pk, plain.pk, inactive.pk]))
+        self._assert_deleted_staff_token(post, user_id)
+        self.assertFalse(User.objects.filter(pk__in=[plain.pk, inactive.pk]).exists())
+
+    @patch('apps.federation.backchannel.requests.post')
+    def test_self_service_delete_sends_after_commit(self, post):
+        company = Company.objects.create(name='Erase', slug='erase-staff')
+        target = User.objects.create_user('self', 'self@shellui.test', 'pw', is_staff=True, is_active=True)
+        set_company_access(company, target, enabled=True)
+        user_id = target.pk
+        tokens = _issue_shellui_tokens(target, company=company)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = APIClient().delete(
+                '/api/v1/user',
+                {'confirm': True, 'refresh_token': tokens['refresh_token']},
+                HTTP_AUTHORIZATION=f'Bearer {tokens["access_token"]}',
+                format='json',
+            )
+        self.assertEqual(response.status_code, 204, getattr(response, 'data', response.content))
+        self._assert_deleted_staff_token(post, user_id)
 
     @patch('apps.federation.backchannel.requests.post')
     def test_ordinary_logout_does_not_send_outside_the_provider_role(self, post):

@@ -38,15 +38,21 @@ def send_backchannel_logout(*, user) -> None:
     clear_session_ids(user.pk)
 
 
-def send_staff_revoked_logout(*, user) -> None:
+def staff_admin_clients() -> list:
+    return [client for client in (getattr(settings, 'OIDC_CLIENTS', []) or []) if client_is_staff_admin(client)]
+
+
+def send_staff_revoked_logout(*, user, clients=None) -> None:
     """Tell each service admin client that staff access or the account is off.
 
     Runs in every instance role. A failed POST is logged and does not raise.
     ``iss`` matches the admin ``id_token`` (``JWT_ISSUER`` with no trailing slash).
+    ``clients`` is the list captured at delete time. Omit it to read ``OIDC_CLIENTS`` now.
     """
     if user is None or not getattr(user, 'pk', None):
         return
-    clients = [client for client in (getattr(settings, 'OIDC_CLIENTS', []) or []) if client_is_staff_admin(client)]
+    if clients is None:
+        clients = staff_admin_clients()
     if not clients:
         return
     iss = issuer()
@@ -76,6 +82,11 @@ def _post_logout_tokens(
     for client in clients:
         uri = (client.get('backchannel_logout_uri') or '').strip()
         if not uri:
+            if log_errors:
+                logger.warning(
+                    'staff revoked backchannel skipped: empty backchannel_logout_uri client_id=%s',
+                    client.get('client_id'),
+                )
             continue
         client_id = client['client_id']
         try:

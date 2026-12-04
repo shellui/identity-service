@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 
+from types import SimpleNamespace
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models.signals import post_save, pre_save
+from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,34 @@ def schedule_staff_revoked_logout(sender, instance, raw=False, created=False, **
             from apps.federation.backchannel import send_staff_revoked_logout
 
             send_staff_revoked_logout(user=current)
+        except Exception:
+            logger.exception('staff revoked backchannel logout failed user_id=%s', user_id)
+
+    transaction.on_commit(_send)
+
+
+@receiver(pre_delete, sender=User, dispatch_uid='federation_staff_revoke_pre_delete')
+def schedule_staff_revoked_logout_on_delete(sender, instance, **kwargs):
+    """Covers every delete path, Django admin included, not only ``delete_user_account``.
+
+    The user id is stored before the row goes. The callback does not load User again.
+    """
+    if not getattr(instance, 'pk', None):
+        return
+    if not instance.is_active or not _admin_staff(instance.is_staff, instance.is_superuser):
+        return
+    from apps.federation.backchannel import staff_admin_clients
+
+    clients = list(staff_admin_clients())
+    if not clients:
+        return
+    user_id = instance.pk
+
+    def _send(user_id=user_id, clients=clients):
+        try:
+            from apps.federation.backchannel import send_staff_revoked_logout
+
+            send_staff_revoked_logout(user=SimpleNamespace(pk=user_id), clients=clients)
         except Exception:
             logger.exception('staff revoked backchannel logout failed user_id=%s', user_id)
 

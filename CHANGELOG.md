@@ -25,7 +25,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### ✨ Feature
 
-- When an operator removes staff access or turns an account off, identity sends a back-channel logout to each service admin client. Staff access is `is_staff` or `is_superuser`: the token goes out when that access goes from on to off, and when `User.is_active` goes from on to off. The logout event carries `reason` `staff_revoked`, so the service turns that admin off and deletes their sessions. The send runs after the database commit, from Django admin and from any other save of those flags. `POST /api/v1/logout` still sends an empty event object. See [Instance roles](docs/instance-roles.md#django-admin-sign-in-for-services).
+- When an operator removes staff access or turns an account off, identity sends a back-channel logout to each service admin client. Staff access is `is_staff` or `is_superuser`: the token goes out when that access goes from on to off, and when `User.is_active` goes from on to off. The logout event carries `reason` `staff_revoked`, so the service turns that admin off and deletes their sessions. The send runs after the database commit, from Django admin and from any other save of those flags. Deleting an account that is still staff and active sends the same token, using the user id captured before the row is removed. `POST /api/v1/logout` still sends an empty event object. See [Instance roles](docs/instance-roles.md#django-admin-sign-in-for-services).
 
 ### 📚 Documentation
 

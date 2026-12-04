@@ -105,7 +105,7 @@ The token is RS256, signed with the identity key. `kid` is that key in `GET /.we
 - `events` is `{"http://schemas.openid.net/event/backchannel-logout": {"reason": "staff_revoked"}}`.
 - There is no `nonce`. `sid` may be omitted.
 
-Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, and when `User.is_active` goes from on to off, from Django admin or any other save of those flags. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
+Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, when `User.is_active` goes from on to off, and when an active staff account is deleted, from Django admin or any other save or delete of those flags. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
 
 Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 
