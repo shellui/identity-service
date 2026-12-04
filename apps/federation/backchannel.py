@@ -15,13 +15,15 @@ from apps.federation.http import FederationView
 from apps.authapi.refresh_sessions import revoke_all_refresh_sessions_for_user
 from apps.federation.events import emit_backchannel_logout_sent
 from apps.federation.models import UpstreamAccount
+from apps.federation.provider import client_is_staff_admin
 from apps.federation.role import is_global, is_region
 from apps.federation.session import clear_session_ids, session_ids
-from apps.federation.signing import TokenError, new_jti, sign_rs256, unix_now, verify_pinned
+from apps.federation.signing import TokenError, issuer, new_jti, sign_rs256, unix_now, verify_pinned
 
 logger = logging.getLogger(__name__)
 
 LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout'
+STAFF_REVOKED_REASON = 'staff_revoked'
 
 
 def send_backchannel_logout(*, user) -> None:
@@ -32,13 +34,52 @@ def send_backchannel_logout(*, user) -> None:
     stored = session_ids(user.pk)
     if stored:
         sid = stored[-1]
+    _post_logout_tokens(user, clients=getattr(settings, 'OIDC_CLIENTS', []) or [], sid=sid)
+    clear_session_ids(user.pk)
+
+
+def send_staff_revoked_logout(*, user) -> None:
+    """Tell each service admin client that staff access or the account is off.
+
+    Runs in every instance role. A failed POST is logged and does not raise.
+    ``iss`` matches the admin ``id_token`` (``JWT_ISSUER`` with no trailing slash).
+    """
+    if user is None or not getattr(user, 'pk', None):
+        return
+    clients = [client for client in (getattr(settings, 'OIDC_CLIENTS', []) or []) if client_is_staff_admin(client)]
+    if not clients:
+        return
+    iss = issuer()
+    if not iss:
+        logger.warning('staff revoked backchannel skipped: JWT_ISSUER is empty')
+        return
+    _post_logout_tokens(
+        user,
+        clients=clients,
+        sid=None,
+        reason=STAFF_REVOKED_REASON,
+        iss=iss,
+        log_errors=True,
+    )
+
+
+def _post_logout_tokens(
+    user,
+    *,
+    clients,
+    sid,
+    reason: str | None = None,
+    iss: str | None = None,
+    log_errors: bool = False,
+) -> None:
     timeout = float(getattr(settings, 'OIDC_BACKCHANNEL_TIMEOUT_SECONDS', 3))
-    for client in getattr(settings, 'OIDC_CLIENTS', []) or []:
+    for client in clients:
         uri = (client.get('backchannel_logout_uri') or '').strip()
         if not uri:
             continue
-        token = _logout_token(user, client_id=client['client_id'], sid=sid)
+        client_id = client['client_id']
         try:
+            token = _logout_token(user, client_id=client_id, sid=sid, reason=reason, iss=iss)
             requests.post(
                 uri,
                 data={'logout_token': token},
@@ -47,10 +88,19 @@ def send_backchannel_logout(*, user) -> None:
                 headers={'Content-Type': 'application/x-www-form-urlencoded'},
             )
         except requests.RequestException:
-            logger.warning('backchannel logout failed client_id=%s', client.get('client_id'))
+            logger.warning('backchannel logout failed client_id=%s', client_id)
             continue
-        emit_backchannel_logout_sent(user=user, client_id=client['client_id'])
-    clear_session_ids(user.pk)
+        except Exception:
+            if not log_errors:
+                raise
+            logger.warning('backchannel logout failed client_id=%s', client_id, exc_info=True)
+            continue
+        try:
+            emit_backchannel_logout_sent(user=user, client_id=client_id)
+        except Exception:
+            if not log_errors:
+                raise
+            logger.warning('backchannel logout failed client_id=%s', client_id, exc_info=True)
 
 
 class BackchannelLogoutView(FederationView):
@@ -93,16 +143,19 @@ class BackchannelLogoutView(FederationView):
         return Response(status=200)
 
 
-def _logout_token(user, *, client_id: str, sid: str | None) -> str:
+def _logout_token(user, *, client_id: str, sid: str | None, reason: str | None = None, iss: str | None = None) -> str:
     now = unix_now()
+    event: dict = {}
+    if reason:
+        event['reason'] = reason
     claims = {
-        'iss': (settings.JWT_ISSUER or '').rstrip('/'),
+        'iss': (settings.JWT_ISSUER or '').rstrip('/') if iss is None else iss,
         'sub': str(user.pk),
-        'aud': client_id,
+        'aud': str(client_id),
         'iat': now,
         'exp': now + 60,
         'jti': new_jti(),
-        'events': {LOGOUT_EVENT: {}},
+        'events': {LOGOUT_EVENT: event},
     }
     if sid:
         claims['sid'] = sid

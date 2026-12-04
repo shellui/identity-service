@@ -30,7 +30,7 @@ A confidential client whose `redirect_uris` include a path `/oauth/mcp/signin/co
 
 `id_token` and userinfo carry `sub`, `email`, and `email_verified`. `email_verified` is the boolean `true` only after a completed sign-in that proved the address (a magic link, or a provider that reported the address as verified). The tokens do not carry `is_staff` or `is_superuser`, except for [Django admin sign-in clients](#django-admin-sign-in-for-services). API access tokens issued in this role also carry `sub` (the same value as the `id_token`) and `email_verified`, which the dashboard reads before it lets an owner create a company.
 
-A successful sign-in on the provider sets a host-only cookie, `shellui_op_session`, on the path `/oauth/`. It is not the Django session cookie. `POST /api/v1/logout` sends a [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) token to each client's `backchannel_logout_uri`.
+A successful sign-in on the provider sets a host-only cookie, `shellui_op_session`, on the path `/oauth/`. It is not the Django session cookie. `POST /api/v1/logout` sends a [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) token to each client's `backchannel_logout_uri`. The logout event object on that token is empty.
 
 ### Clients
 
@@ -79,6 +79,7 @@ Shellui services (saas, email, hosting, storage, ai) show **Connect with Shellui
   "client_id": "saas-admin",
   "client_secret": "replace-me",
   "redirect_uris": ["https://saas.example.com/admin/sso/callback/"],
+  "backchannel_logout_uri": "https://saas.example.com/admin/sso/backchannel/",
   "shellui_staff_admin": true
 }
 ```
@@ -91,6 +92,20 @@ These clients work in every instance role, standalone and region included. The o
 - `POST /oauth/token` re-checks two things: the code carries `amr` with `otp`, and the account is still staff. It does not re-check the authenticator enrollment or the lockout; the code lives `OIDC_CODE_TTL_SECONDS` (60 s by default). The `id_token` adds `amr` (`["pwd", "otp"]`), `is_staff` and `is_superuser`.
 - Every refusal shows the same message, so the page does not tell a wrong password from a locked or non-staff account.
 - Each attempt is in the event log as `identity.auth.login.succeeded` or `identity.auth.login.failed` with provider `shellui_admin_sso`, unknown emails and locked accounts included. The failure reason (`unknown_account`, `locked`, `invalid_password`, `not_staff`, `no_authenticator`, `invalid_code`) is kept in the log only.
+
+When staff access is removed, or the account is turned off, identity POSTs a back-channel logout to each service admin client's `backchannel_logout_uri` (`https://<service host>/admin/sso/backchannel/`). The body is form-encoded, one field `logout_token`, after the save commits. A failed POST is logged and the save still stands. This runs in every instance role.
+
+The token is RS256, signed with the identity key. `kid` is that key in `GET /.well-known/jwks.json`, the same key as the admin `id_token`. Claims:
+
+- `iss` is `JWT_ISSUER` with no trailing slash. The service stores that value as `ADMIN_SSO_ISSUER`.
+- `aud` is this client's `client_id`, as a string.
+- `sub` is the identity user id, as a string.
+- `iat` and `exp` are integers, 60s apart.
+- `jti` is unique on each send.
+- `events` is `{"http://schemas.openid.net/event/backchannel-logout": {"reason": "staff_revoked"}}`.
+- There is no `nonce`. `sid` may be omitted.
+
+Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, and when `User.is_active` goes from on to off, from Django admin or any other save of those flags. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
 
 Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 
