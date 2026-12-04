@@ -31,6 +31,10 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 - The navigation overlay page matches the API: one document per user and company, third-party apps only (`thirdParty` must be true), and the `auth` capability is not accepted.
 
+### 🏗 Chore
+
+- `shellui-django` 0.10.3 (was 0.10.1). Identity does not install `shellui_django.admin_sso`, so migration `0002_adminssosession` is not applied here.
+
 ### 🔒 Security
 
 - GitHub Actions are pinned to a commit SHA.
