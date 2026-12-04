@@ -130,10 +130,13 @@ jobs:
         run: |
           set -euo pipefail
           version=8.28.0
+          checksum=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
           install_dir="${RUNNER_TEMP}/gitleaks"
           mkdir -p "${install_dir}"
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" \
-            | tar -xz -C "${install_dir}" gitleaks
+          archive="${install_dir}/gitleaks_${version}_linux_x64.tar.gz"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" -o "${archive}"
+          echo "${checksum}  ${archive}" | sha256sum -c -
+          tar -xz -C "${install_dir}" -f "${archive}" gitleaks
           "${install_dir}/gitleaks" detect --source . --verbose --redact --exit-code 1
 
       - name: Install uv
