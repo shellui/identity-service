@@ -278,15 +278,23 @@ class StaffRevokedLogoutTests(_CryptoMixin, TestCase):
             self.assertEqual(raw['events'], {LOGOUT_EVENT: {'reason': 'staff_revoked'}})
 
     @patch('apps.federation.backchannel.requests.post')
-    def test_delete_inactive_staff_sends_after_the_row_is_gone(self, post):
-        target = User.objects.create_user('idle', 'idle@shellui.test', 'pw', is_staff=True, is_active=False)
-        user_id = target.pk
+    def test_delete_inactive_staff_or_superuser_sends_after_the_row_is_gone(self, post):
         admin = UserAdmin(User, AdminSite())
         request = RequestFactory().post('/')
         request.user = self.user
-        with self.captureOnCommitCallbacks(execute=True):
-            admin.delete_model(request, target)
-        self._assert_deleted_staff_token(post, user_id)
+        cases = (
+            ('idle-staff', {'is_staff': True, 'is_superuser': False}),
+            ('idle-root', {'is_staff': False, 'is_superuser': True}),
+        )
+        for username, flags in cases:
+            post.reset_mock()
+            target = User.objects.create_user(
+                username, f'{username}@shellui.test', 'pw', is_active=False, **flags
+            )
+            user_id = target.pk
+            with self.captureOnCommitCallbacks(execute=True):
+                admin.delete_model(request, target)
+            self._assert_deleted_staff_token(post, user_id)
 
     @patch('apps.federation.backchannel.requests.post')
     def test_self_service_delete_sends_after_commit(self, post):
