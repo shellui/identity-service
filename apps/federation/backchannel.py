@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import requests
 from django.conf import settings
@@ -42,12 +43,13 @@ def staff_admin_clients() -> list:
     return [client for client in (getattr(settings, 'OIDC_CLIENTS', []) or []) if client_is_staff_admin(client)]
 
 
-def send_staff_revoked_logout(*, user, clients=None) -> None:
+def send_staff_revoked_logout(*, user, clients=None, retry_delays: tuple[float, ...] = ()) -> None:
     """Tell each service admin client that staff access or the account is off.
 
     Runs in every instance role. A failed POST is logged and does not raise.
     ``iss`` matches the admin ``id_token`` (``JWT_ISSUER`` with no trailing slash).
     ``clients`` is the list captured at delete time. Omit it to read ``OIDC_CLIENTS`` now.
+    ``retry_delays`` is the backoff, in seconds, after each transient network error.
     """
     if user is None or not getattr(user, 'pk', None):
         return
@@ -66,6 +68,7 @@ def send_staff_revoked_logout(*, user, clients=None) -> None:
         reason=STAFF_REVOKED_REASON,
         iss=iss,
         log_errors=True,
+        retry_delays=retry_delays,
     )
 
 
@@ -77,6 +80,7 @@ def _post_logout_tokens(
     reason: str | None = None,
     iss: str | None = None,
     log_errors: bool = False,
+    retry_delays: tuple[float, ...] = (),
 ) -> None:
     timeout = float(getattr(settings, 'OIDC_BACKCHANNEL_TIMEOUT_SECONDS', 3))
     for client in clients:
@@ -91,20 +95,19 @@ def _post_logout_tokens(
         client_id = client['client_id']
         try:
             token = _logout_token(user, client_id=client_id, sid=sid, reason=reason, iss=iss)
-            requests.post(
-                uri,
-                data={'logout_token': token},
-                timeout=timeout,
-                allow_redirects=False,
-                headers={'Content-Type': 'application/x-www-form-urlencoded'},
-            )
-        except requests.RequestException:
-            logger.warning('backchannel logout failed client_id=%s', client_id)
-            continue
         except Exception:
             if not log_errors:
                 raise
             logger.warning('backchannel logout failed client_id=%s', client_id, exc_info=True)
+            continue
+        if not _post_logout_token(
+            uri,
+            token,
+            timeout=timeout,
+            client_id=client_id,
+            log_errors=log_errors,
+            retry_delays=retry_delays,
+        ):
             continue
         try:
             emit_backchannel_logout_sent(user=user, client_id=client_id)
@@ -112,6 +115,43 @@ def _post_logout_tokens(
             if not log_errors:
                 raise
             logger.warning('backchannel logout failed client_id=%s', client_id, exc_info=True)
+
+
+def _post_logout_token(
+    uri: str,
+    token: str,
+    *,
+    timeout: float,
+    client_id: str,
+    log_errors: bool,
+    retry_delays: tuple[float, ...],
+) -> bool:
+    """POST one logout token. Network errors use ``retry_delays`` (seconds) before giving up."""
+    delays = tuple(retry_delays)
+    for attempt in range(len(delays) + 1):
+        try:
+            requests.post(
+                uri,
+                data={'logout_token': token},
+                timeout=timeout,
+                allow_redirects=False,
+                headers={'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            return True
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt >= len(delays):
+                logger.warning('backchannel logout failed client_id=%s', client_id)
+                return False
+            time.sleep(delays[attempt])
+        except requests.RequestException:
+            logger.warning('backchannel logout failed client_id=%s', client_id)
+            return False
+        except Exception:
+            if not log_errors:
+                raise
+            logger.warning('backchannel logout failed client_id=%s', client_id, exc_info=True)
+            return False
+    return False
 
 
 class BackchannelLogoutView(FederationView):

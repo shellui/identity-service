@@ -93,7 +93,7 @@ These clients work in every instance role, standalone and region included. The o
 - Every refusal shows the same message, so the page does not tell a wrong password from a locked or non-staff account.
 - Each attempt is in the event log as `identity.auth.login.succeeded` or `identity.auth.login.failed` with provider `shellui_admin_sso`, unknown emails and locked accounts included. The failure reason (`unknown_account`, `locked`, `invalid_password`, `not_staff`, `no_authenticator`, `invalid_code`) is kept in the log only.
 
-When staff access is removed, or the account is turned off, identity POSTs a back-channel logout to each service admin client's `backchannel_logout_uri` (`https://<service host>/admin/sso/backchannel/`). The body is form-encoded, one field `logout_token`, after the save commits. A failed POST is logged and the save still stands. This runs in every instance role.
+When staff access is removed, or the account is turned off, identity POSTs a back-channel logout to each service admin client's `backchannel_logout_uri` (`https://<service host>/admin/sso/backchannel/`). The body is form-encoded, one field `logout_token`, after the save commits. Identity retries a transient network error after 1s, 2s, and 4s, then logs it. The save stands. When Redis is configured, Celery task `federation.send_staff_revoked_logout` sends it. This runs in every instance role.
 
 The token is RS256, signed with the identity key. `kid` is that key in `GET /.well-known/jwks.json`, the same key as the admin `id_token`. Claims:
 
@@ -105,7 +105,7 @@ The token is RS256, signed with the identity key. `kid` is that key in `GET /.we
 - `events` is `{"http://schemas.openid.net/event/backchannel-logout": {"reason": "staff_revoked"}}`.
 - There is no `nonce`. `sid` may be omitted.
 
-Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, when `User.is_active` goes from on to off, and when a staff or superuser account is deleted, active or not, from Django admin or any other save or delete of those flags. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
+Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, when `User.is_active` goes from on to off, and when a deleted account had staff access or a live session. A delete in that same transaction sends the token too. `QuerySet.update()` and raw SQL skip the signals: save the user, or enqueue `federation.send_staff_revoked_logout`. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
 
 Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 
