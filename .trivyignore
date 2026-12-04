@@ -1,0 +1,4 @@
+# The entrypoint must start as root to chown /app/data on an existing
+# Coolify volume, then setpriv to appuser. Gunicorn and Celery run as
+# appuser. USER appuser would skip that chown.
+DS-0002

@@ -11,10 +11,10 @@ You use this image to run identity-service in production. Gunicorn listens on po
 | Base image | `python:3.14-slim` |
 | Port | `8000` |
 | Entrypoint | `/app/tools/docker-entrypoint.sh` |
-| User | `appuser` |
+| User | `appuser` for Gunicorn and Celery |
 | Data volume | `/app/data` |
 
-The entrypoint starts as root, creates `/app/data`, and runs Gunicorn and the scheduler as `appuser`. The default command is `web`. Pass `worker` to run the scheduler without Gunicorn.
+The entrypoint starts as root so it can `chown` `/app/data` on an existing volume, then `setpriv` to `appuser` before Gunicorn and the scheduler. The image has no `USER` instruction, so that `chown` still works when a Coolify volume is root-owned. The default command is `web`. Pass `worker` to run the scheduler without Gunicorn.
 
 Gunicorn binds `0.0.0.0:8000`. A `PORT` setting does not change the port.
 
