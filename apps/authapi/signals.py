@@ -27,6 +27,7 @@ from .user_activity import touch_user_last_seen
 User = get_user_model()
 
 PROVIDER_DJANGO_ADMIN = 'django_admin'
+PROVIDER_ADMIN_SSO = 'shellui_admin_sso'
 
 
 def _is_django_admin_login_path(request) -> bool:
@@ -67,6 +68,20 @@ def login_event_on_admin_session_login(sender, request, user, **kwargs):
         user=user,
     )
     clear_staff_login_failures(user)
+    touch_user_last_seen(user)
+
+
+@receiver(user_logged_in)
+def admin_sso_login(sender, request, user, **kwargs):
+    """Regional admin sign-in through the global identity: audit it, and keep the email off the user.
+
+    The admin user is not a directory account. With the global email on it, a regional sign-in
+    for that address would find a staff user and be refused.
+    """
+    if not request or not (getattr(request, 'path', '') or '').rstrip('/').endswith('/admin/sso/callback'):
+        return
+    User.objects.filter(pk=user.pk).update(email='')
+    record_login_event(request=request, outcome=LoginOutcome.SUCCESS, provider=PROVIDER_ADMIN_SSO, user=user)
     touch_user_last_seen(user)
 
 

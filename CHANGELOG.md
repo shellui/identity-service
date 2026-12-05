@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### ✨ Feature
+
+- A regional identity can send its Django admin sign-in to the global identity. With `ADMIN_SSO_CLIENT_ID` and `ADMIN_SSO_CLIENT_SECRET` set (role `region` only), `/admin/` shows Connect with Shellui and nothing else. Password sign-in is off, and a local staff account or session never opens the admin. Only an account that is `is_staff` or `is_superuser` on the global identity gets in, with a password and an authenticator code there. Both flags are copied from global at each sign-in. The issuer and keys are `GLOBAL_ISSUER_URL` and `GLOBAL_JWKS`. Unset, nothing changes. The release adds two empty tables from `shellui_django.admin_sso`.
+
 ## [0.16.6] - 2026-12-04
 
 ### 🐛 Bug Fixes

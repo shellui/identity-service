@@ -107,7 +107,7 @@ The token is RS256, signed with the identity key. `kid` is that key in `GET /.we
 
 Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, when `User.is_active` goes from on to off, and when a deleted account had staff access or a live session. A delete in that same transaction sends the token too. `QuerySet.update()` and raw SQL skip the signals: save the user, or enqueue `federation.send_staff_revoked_logout`. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
 
-Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
+Identity's own `/admin/` keeps its password and authenticator form, except in a region that sets `ADMIN_SSO_CLIENT_ID` (see [Django admin in a region](#django-admin-in-a-region)). Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 
 ## Relying party (`region`)
 
@@ -233,3 +233,16 @@ With `DEBUG=false` and `SHELLUI_INSTANCE_ROLE=region`, the process refuses to st
 - `CSRF_TRUSTED_ORIGINS` or `ALLOWED_HOSTS` contains `admin.shellui.com` or `email.shellui.com`
 
 Set this deployment's own email service, allowed hosts, and trusted origins. `GLOBAL_ISSUER_URL`, `GLOBAL_JWKS`, `GLOBAL_CLIENT_ID`, `GLOBAL_CLIENT_SECRET`, and `JWT_ISSUER` are required in that same mode. `manage.py check --deploy` reports the same failures as `federation.E002`.
+
+### Django admin in a region
+
+A regional identity does not keep its own staff. Set `ADMIN_SSO_CLIENT_ID`, `ADMIN_SSO_CLIENT_SECRET` and, in production, `ADMIN_SSO_REDIRECT_URI` (`https://<this host>/admin/sso/callback/`), and `/admin/` signs staff in through the global identity with `shellui_django.admin_sso`:
+
+- `/admin/login/` shows Connect with Shellui and no password form. A password post is refused before any account is tried. `STAFF_ADMIN_LOGIN_HARDENED` and `enroll_staff_totp` do not apply here.
+- The issuer is `GLOBAL_ISSUER_URL` and the keys are `GLOBAL_JWKS`. `ADMIN_SSO_ISSUER` and `ADMIN_SSO_JWKS` are not read.
+- The client is one entry in the global identity's `OIDC_CLIENTS` with `"shellui_staff_admin": true` and this callback, as for the services above. The global sign-in asks for the email, password and authenticator code every time, and only for an account that is `is_staff` or `is_superuser` there.
+- The first sign-in creates a local admin user linked to the global `sub`, never to an email. It has no password and no email, so it cannot be mistaken for a directory account. Each sign-in copies `is_superuser` from global and keeps `is_staff` on. A global account without staff is refused and its linked user is turned off.
+- Every page under `/admin/` needs a session made by that callback. A local `is_staff` account, an older session, or a session made any other way is signed out on its next `/admin/` request.
+- Each sign-in is in the event log as `identity.auth.login.succeeded` with provider `shellui_admin_sso`.
+
+Without `ADMIN_SSO_CLIENT_ID` nothing changes. Setting it in another role stops the process at startup. A region that sets it has no break-glass local login: if the global identity is down, the admin waits for it.

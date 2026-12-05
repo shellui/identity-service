@@ -1,5 +1,5 @@
 {% extends "admin/base_site.html" %}
-{% load i18n static %}
+{% load i18n static shellui_admin_sso %}
 
 {% block title %}{% if form.errors %}{% translate "Error:" %} {% endif %}{{ block.super }}{% endblock %}
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static "admin/css/login.css" %}">
@@ -44,6 +44,10 @@
 </p>
 {% endif %}
 
+{% shellui_admin_sso_url next as sso_url %}
+{% if sso_url %}
+{% include "shellui_admin_sso/connect.html" %}
+{% else %}
 <form action="{{ app_path }}" method="post" id="login-form">{% csrf_token %}
   <div class="form-row">
     {{ form.username.errors }}
@@ -70,6 +74,7 @@
     <input type="submit" value="{% translate 'Log in' %}">
   </div>
 </form>
+{% endif %}
 
 </div>
 {% endblock %}
