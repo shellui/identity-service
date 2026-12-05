@@ -38,33 +38,40 @@ class AdminLoginRateLimitMiddleware:
 
 
 class StaffTotpAdminMiddleware:
-    """Require an authenticator-verified session for every page under /admin/.
+    """Require a verified second factor for every page under /admin/.
 
-    The flag is set only when the staff sign-in form accepted a code. A session that reached
-    staff status any other way (an older session, another sign-in method, a session copied
-    from before this was on) is signed out and sent to the staff sign-in page. It is a no-op
-    when ``STAFF_ADMIN_LOGIN_HARDENED`` is off.
+    Without Shellui admin sign-in, the flag is set only when the staff sign-in form accepted a
+    code, and the check is a no-op when ``STAFF_ADMIN_LOGIN_HARDENED`` is off. With it, only a
+    session that ``shellui_django.admin_sso`` created for the global identity counts, so a
+    local staff session is signed out whatever else it was made with. In both cases the
+    session is signed out and sent to the sign-in page.
     """
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        from django.conf import settings
         from django.contrib.auth import logout
         from django.shortcuts import redirect
         from django.urls import reverse
         from django.utils.http import urlencode
+        from shellui_django.admin_sso.conf import admin_sso_config
 
         from apps.authapi.staff_admin_login import STAFF_TOTP_SESSION_KEY, staff_lockout_enabled
 
-        if staff_lockout_enabled() and request.path.startswith(reverse('admin:index')):
+        sso = admin_sso_config()
+        if (sso or staff_lockout_enabled()) and request.path.startswith(reverse('admin:index')):
             user = getattr(request, 'user', None)
+            if sso:
+                marker = request.session.get('shellui_admin_sso')
+                verified = isinstance(marker, dict) and marker.get('iss') == sso['issuer']
+            else:
+                verified = request.session.get(STAFF_TOTP_SESSION_KEY) == getattr(user, 'pk', None)
             if (
                 user is not None
                 and user.is_authenticated
                 and (user.is_staff or user.is_superuser)
-                and request.session.get(STAFF_TOTP_SESSION_KEY) != user.pk
+                and not verified
                 and request.path != reverse('admin:logout')
             ):
                 logout(request)

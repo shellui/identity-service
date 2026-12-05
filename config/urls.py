@@ -22,6 +22,7 @@ from drf_spectacular.views import (
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
+from shellui_django.admin_sso.urls import admin_urlpatterns
 
 from apps.agents import mcp_views as agents_mcp_views
 from apps.agents.oauth_device import DeviceAuthorizationView, mcp_device_verification
@@ -54,7 +55,7 @@ from apps.authapi.identity_session import identity_browser_logout  # noqa: E402
 urlpatterns = [
     path('health/live', views.health_live, name='health-live'),
     path('', views.root, name='root'),
-    path('admin/', admin.site.urls),
+    *admin_urlpatterns(admin.site),
     path('.well-known/jwks.json', ShellUIJwksView.as_view(), name='jwks'),
     path(
         '.well-known/oauth-authorization-server',

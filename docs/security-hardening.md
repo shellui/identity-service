@@ -28,6 +28,8 @@ Abuse-prone endpoints are rate limited, with counters in the shared cache (Redis
 
 ## Django admin staff sign-in
 
+A regional identity that sets `ADMIN_SSO_CLIENT_ID` has no local admin sign-in at all: staff come through the global identity ([Django admin in a region](instance-roles.md#django-admin-in-a-region)). The rest of this section is for every other deployment.
+
 `POST /admin/login/` keeps the per-IP limit above. When the process starts with `DEBUG=false`, it also locks the staff account and asks for an authenticator code. `STAFF_ADMIN_LOGIN_HARDENED=false` turns those two controls off. `STAFF_ADMIN_LOGIN_HARDENED=true` turns them on even if `DEBUG=true`.
 
 | Control | Default | When |

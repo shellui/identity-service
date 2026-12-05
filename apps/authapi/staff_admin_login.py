@@ -10,6 +10,7 @@ from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
+from shellui_django.admin_sso.conf import admin_sso_config
 
 from apps.authapi.models import StaffAdminGuard
 from apps.authapi.staff_totp import totp_match_step
@@ -132,6 +133,12 @@ class StaffAdminAuthenticationForm(AdminAuthenticationForm):
             self.fields.pop('otp', None)
 
     def clean(self):
+        if admin_sso_config():
+            # Admin sign-in is "Connect with Shellui" only. Check nothing, so no password is tried.
+            raise forms.ValidationError(
+                'Password sign-in is turned off here. Use Connect with Shellui.',
+                code='sso_only',
+            )
         if staff_lockout_enabled():
             username = self.data.get(get_user_model().USERNAME_FIELD) or self.data.get('username')
             staff = staff_user_for_username(username)

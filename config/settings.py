@@ -21,6 +21,7 @@ from datetime import timedelta
 import dj_database_url
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
+from shellui_django.admin_sso.conf import admin_sso_from_env
 
 from apps.authapi.jwks import read_jwt_env, resolve_jwt_configuration
 from apps.federation.parsing import (
@@ -304,6 +305,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'shellui_django.ui',
+    'shellui_django.admin_sso',
     'allauth',
     'allauth.account',
     'allauth.socialaccount',
@@ -591,6 +593,28 @@ GLOBAL_AGENT_JWKS = parse_jwks(os.getenv('GLOBAL_AGENT_JWKS', ''), label='GLOBAL
 # adds nobody and does not raise. This pair does not fall back to GLOBAL_ISSUER_URL.
 GLOBAL_AGENT_LEGACY_ISSUER_URL = (os.getenv('GLOBAL_AGENT_LEGACY_ISSUER_URL', '') or '').strip().rstrip('/')
 GLOBAL_AGENT_LEGACY_JWKS = parse_jwks(os.getenv('GLOBAL_AGENT_LEGACY_JWKS', ''), label='GLOBAL_AGENT_LEGACY_JWKS')
+
+# Django admin sign-in (role region only): "Connect with Shellui" on the global identity, and nothing
+# else. ``ADMIN_SSO_CLIENT_ID`` turns it on and password sign-in on /admin/ off. The issuer and the
+# pinned keys are GLOBAL_ISSUER_URL and GLOBAL_JWKS. Only an account that is staff on global gets in.
+ADMIN_SSO_CLIENT_ID = (os.getenv('ADMIN_SSO_CLIENT_ID', '') or '').strip()
+if ADMIN_SSO_CLIENT_ID and SHELLUI_INSTANCE_ROLE != 'region':
+    raise ImproperlyConfigured('ADMIN_SSO_CLIENT_ID is only for SHELLUI_INSTANCE_ROLE=region.')
+SHELLUI_ADMIN_SSO = admin_sso_from_env(
+    {
+        'ADMIN_SSO_CLIENT_ID': ADMIN_SSO_CLIENT_ID,
+        'ADMIN_SSO_CLIENT_SECRET': os.getenv('ADMIN_SSO_CLIENT_SECRET', ''),
+        'ADMIN_SSO_REDIRECT_URI': os.getenv('ADMIN_SSO_REDIRECT_URI', ''),
+        'ADMIN_SSO_ISSUER': GLOBAL_ISSUER_URL,
+        # The code exchange is server to server, so it takes the internal base when there is one.
+        'ADMIN_SSO_TOKEN_BASE_URL': GLOBAL_OAUTH_BASE_URL,
+    },
+    debug=DEBUG,
+)
+if SHELLUI_ADMIN_SSO['enabled']:
+    SHELLUI_ADMIN_SSO['jwks'] = GLOBAL_JWKS
+# Staff removed on global keeps an open admin session until it ends: no back-channel logout reaches here yet.
+ADMIN_SSO_SESSION_AGE = 3600
 
 # Regional provisioning API (role region). The dashboard (saas-service) signs each call with its
 # provisioning key; pin the public key here. Unset key or issuer leaves the API answering 404.

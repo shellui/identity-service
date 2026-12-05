@@ -107,7 +107,7 @@ The token is RS256, signed with the identity key. `kid` is that key in `GET /.we
 
 Staff access means `is_staff` or `is_superuser`. The token goes out when that access goes from on to off, when `User.is_active` goes from on to off, and when a deleted account had staff access or a live session. A delete in that same transaction sends the token too. `QuerySet.update()` and raw SQL skip the signals: save the user, or enqueue `federation.send_staff_revoked_logout`. `POST /api/v1/logout` is unchanged: its event object stays empty, and that token does not turn the service admin off. Directory `is_active` is company membership (`CompanyMembership.is_enabled`), not `User.is_active`, and does not send `staff_revoked`.
 
-Identity's own `/admin/` keeps its password and authenticator form. Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
+Identity's own `/admin/` keeps its password and authenticator form, except in a region that sets `ADMIN_SSO_CLIENT_ID` (see [Django admin in a region](#django-admin-in-a-region)). Service settings are in `docs/admin-sso.md` of [shellui-django](https://github.com/shellui/django-commons).
 
 ## Relying party (`region`)
 
@@ -233,3 +233,24 @@ With `DEBUG=false` and `SHELLUI_INSTANCE_ROLE=region`, the process refuses to st
 - `CSRF_TRUSTED_ORIGINS` or `ALLOWED_HOSTS` contains `admin.shellui.com` or `email.shellui.com`
 
 Set this deployment's own email service, allowed hosts, and trusted origins. `GLOBAL_ISSUER_URL`, `GLOBAL_JWKS`, `GLOBAL_CLIENT_ID`, `GLOBAL_CLIENT_SECRET`, and `JWT_ISSUER` are required in that same mode. `manage.py check --deploy` reports the same failures as `federation.E002`.
+
+### Django admin in a region
+
+A regional identity does not keep its own staff. Set `ADMIN_SSO_CLIENT_ID`, `ADMIN_SSO_CLIENT_SECRET` and, in production, `ADMIN_SSO_REDIRECT_URI` (`https://<this host>/admin/sso/callback/`), and `/admin/` signs staff in through the global identity with `shellui_django.admin_sso` 0.10.4 or later:
+
+- `/admin/login/` shows Connect with Shellui and no password form. A password post is refused before any account is tried. `STAFF_ADMIN_LOGIN_HARDENED` and `enroll_staff_totp` do not apply while it is on.
+- The issuer, for the authorize redirect and the `iss` check, is `GLOBAL_ISSUER_URL`. The keys are `GLOBAL_JWKS`. `ADMIN_SSO_ISSUER` and `ADMIN_SSO_JWKS` are not read.
+- The code is redeemed at `GLOBAL_ISSUER_INTERNAL_URL` when it is set, as for the federation token call, and otherwise at `GLOBAL_ISSUER_URL`. On a host that cannot reach its own public global URL, set `GLOBAL_ISSUER_INTERNAL_URL`, or the callback fails and nobody can sign in. The global identity must accept that host name.
+- The client is one entry in the global identity's `OIDC_CLIENTS` with `"shellui_staff_admin": true` and this callback, as for the services above. The global sign-in asks for the email, password and authenticator code every time, and only for an account that is `is_staff` or `is_superuser` there.
+- The first sign-in creates a local admin user linked to the global `sub`, never to an email. Its username is `shellui-admin@<sub>`, which signup cannot produce. It has no password, and its email is cleared right after sign-in, so a regional sign-in or a SCIM match for the same address never finds it. Each sign-in copies `is_superuser` from global and keeps `is_staff` on. A global account without staff is refused and its linked user is turned off.
+- Every page under `/admin/` needs a session made by that callback. A local `is_staff` account, an older session, or a session made any other way is signed out on its next `/admin/` request.
+- The session lasts 1 hour (`ADMIN_SSO_SESSION_AGE`). Removing staff on global does not end an open session here: no `backchannel_logout_uri` is registered, so the user is turned off at the next sign-in or when the session expires, whichever comes first.
+- Each sign-in is in the event log as `identity.auth.login.succeeded` with provider `shellui_admin_sso`.
+
+A linked user that was turned off stays off when staff is granted again on global, and the sign-in says so. Turn it back on in the container, with the global user id as `<sub>`:
+
+```bash
+python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.filter(shellui_admin_sso__subject='<sub>').update(is_active=True)"
+```
+
+Without `ADMIN_SSO_CLIENT_ID` nothing changes. Setting it in another role stops the process at startup. If the global identity is down, the admin waits for it. The way out is to remove `ADMIN_SSO_CLIENT_ID` and redeploy: `/admin/login/` then asks for a password and an authenticator code again (`STAFF_ADMIN_LOGIN_HARDENED` is on by default when `DEBUG` is false, as in production), or run `manage.py` in the container. Keep one local superuser with an enrolled authenticator (`manage.py enroll_staff_totp`) for that, and turn the other local staff accounts off.
