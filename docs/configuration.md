@@ -176,6 +176,9 @@ The entrypoint sets `--worker-tmp-dir /dev/shm` (the heartbeat file lives in mem
 | `STAFF_TOTP_ENCRYPTION_KEY` | empty. Derived from `SECRET_KEY` | Optional Fernet key that encrypts staff authenticator secrets in the database. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | `STAFF_ADMIN_LOCKOUT_FAILURES` | `5` | Failed Django staff sign-ins before that account locks |
 | `STAFF_ADMIN_LOCKOUT_SECONDS` | `900` | How long that lock lasts, in seconds |
+| `ADMIN_SSO_CLIENT_ID` | empty | Region role only. Client ID of this admin on the global identity. Set, it turns `/admin/` into Connect with Shellui only: password sign-in is off. See [instance roles](instance-roles.md#django-admin-in-a-region) |
+| `ADMIN_SSO_CLIENT_SECRET` | empty | Secret of that client. Required with `ADMIN_SSO_CLIENT_ID` |
+| `ADMIN_SSO_REDIRECT_URI` | this host's `/admin/sso/callback/` | Set it in production: `https://<this host>/admin/sso/callback/` |
 | `AUTH_RATE_LIMIT_INVITATION` | `30` | Invitations per 5 minutes per company |
 | `AUTH_RATE_LIMIT_MCP_PERSONAL_AGENT` | `10` | Personal MCP agent token creations per hour, per user |
 | `AUTH_RATE_LIMIT_MCP_DEVICE_CODE` | `30` | Device authorization requests per 5 minutes, per client IP |
@@ -238,7 +241,7 @@ Leave `SHELLUI_INSTANCE_ROLE` unset for a standalone deployment. `global` turns 
 | `OIDC_ID_TOKEN_TTL_SECONDS` | `300` | `id_token` lifetime |
 | `OIDC_BACKCHANNEL_TIMEOUT_SECONDS` | `3` | Back-channel logout POST timeout |
 | `GLOBAL_ISSUER_URL` | empty | Upstream issuer, relying party role (browser redirects and `iss` validation) |
-| `GLOBAL_ISSUER_INTERNAL_URL` | empty | Base URL for server-side calls to the upstream token endpoint. Unset uses `GLOBAL_ISSUER_URL`. Local stack: `http://identity:8000` on a regional server |
+| `GLOBAL_ISSUER_INTERNAL_URL` | empty | Base URL for server-side calls to the upstream token endpoint: the federation token call and the Django admin sign-in code exchange. Unset uses `GLOBAL_ISSUER_URL`. Local stack: `http://identity:8000` on a regional server |
 | `GLOBAL_JWKS` | empty | Pinned upstream JWKS JSON |
 | `GLOBAL_CLIENT_ID`, `GLOBAL_CLIENT_SECRET` | empty | Upstream client credentials |
 | `GLOBAL_REDIRECT_URI` | `{JWT_ISSUER}/oauth/upstream-callback` | Upstream redirect URI when the public URL differs |

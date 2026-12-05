@@ -10,8 +10,10 @@ example in Django admin): staff never sign in with a magic link.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
+from django.contrib import messages
+from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -27,6 +29,7 @@ from .user_activity import touch_user_last_seen
 User = get_user_model()
 
 PROVIDER_DJANGO_ADMIN = 'django_admin'
+PROVIDER_ADMIN_SSO = 'shellui_admin_sso'
 
 
 def _is_django_admin_login_path(request) -> bool:
@@ -67,6 +70,27 @@ def login_event_on_admin_session_login(sender, request, user, **kwargs):
         user=user,
     )
     clear_staff_login_failures(user)
+    touch_user_last_seen(user)
+
+
+@receiver(user_logged_in)
+def admin_sso_login(sender, request, user, **kwargs):
+    """Regional admin sign-in through the global identity: audit it, and keep the global address off the user.
+
+    The admin user is not a directory account. With the global email or username on it, a regional
+    sign-in or SCIM match for that address could find it.
+    """
+    if not request or not (getattr(request, 'path', '') or '').rstrip('/').endswith('/admin/sso/callback'):
+        return
+    # `@` is stripped from signup usernames, so no end user can hold this name.
+    try:
+        with transaction.atomic():
+            User.objects.filter(pk=user.pk).update(email='', username=f'shellui-admin@{user.shellui_admin_sso.subject}')
+    except IntegrityError:
+        logout(request)
+        messages.error(request, 'Shellui sign-in could not be completed.')
+        return
+    record_login_event(request=request, outcome=LoginOutcome.SUCCESS, provider=PROVIDER_ADMIN_SSO, user=user)
     touch_user_last_seen(user)
 
 
