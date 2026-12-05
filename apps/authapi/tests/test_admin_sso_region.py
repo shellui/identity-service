@@ -120,7 +120,7 @@ class RegionAdminSsoTests(TestCase):
         user = AdminSsoLink.objects.get(issuer=GLOBAL, subject='7').user
         self.assertEqual((user.is_staff, user.is_superuser), (True, True))
         self.assertFalse(user.has_usable_password())
-        self.assertEqual(user.username, 'shellui-7')
+        self.assertEqual(user.username, 'shellui-admin@7')
         self.assertEqual(self.client.session.get_expiry_age(), 3600)
         self.assertEqual(self.client.get('/admin/').status_code, 200)
         self.assertTrue(
@@ -140,6 +140,25 @@ class RegionAdminSsoTests(TestCase):
         self.client.logout()
         self.client.force_login(local)
         self.assertEqual(self.client.get('/admin/').status_code, 302)
+
+    def test_a_signup_cannot_take_the_admin_username(self):
+        from apps.federation.users import create_unprivileged_user
+
+        taken = create_unprivileged_user(email='shellui-admin@7@shellui.test')
+        self.assertNotIn('@', taken.username)
+        also = create_unprivileged_user(email='shellui-7@shellui.test')
+        self.assertEqual(also.username, 'shellui-7')
+        self.assertEqual(self._sign_in_with_shellui()['Location'], '/admin/')
+        self.assertEqual(AdminSsoLink.objects.get(subject='7').user.username, 'shellui-admin@7')
+
+    def test_a_username_clash_is_a_refusal_not_a_500(self):
+        User.objects.create_user('shellui-admin@7', 'x@shellui.test', 'pw')
+        response = self._sign_in_with_shellui()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], '/admin/')
+        self.assertNotIn('_auth_user_id', self.client.session)
+        follow = self.client.get('/admin/login/')
+        self.assertContains(follow, 'Shellui sign-in could not be completed.')
 
     def test_an_account_that_is_not_staff_on_global_gets_nothing(self):
         # A regional-only account is not on global at all. Identity answers without the staff flags.

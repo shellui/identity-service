@@ -10,8 +10,10 @@ example in Django admin): staff never sign in with a magic link.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
+from django.contrib import messages
+from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -80,7 +82,14 @@ def admin_sso_login(sender, request, user, **kwargs):
     """
     if not request or not (getattr(request, 'path', '') or '').rstrip('/').endswith('/admin/sso/callback'):
         return
-    User.objects.filter(pk=user.pk).update(email='', username=f'shellui-{user.shellui_admin_sso.subject}')
+    # `@` is stripped from signup usernames, so no end user can hold this name.
+    try:
+        with transaction.atomic():
+            User.objects.filter(pk=user.pk).update(email='', username=f'shellui-admin@{user.shellui_admin_sso.subject}')
+    except IntegrityError:
+        logout(request)
+        messages.error(request, 'Shellui sign-in could not be completed.')
+        return
     record_login_event(request=request, outcome=LoginOutcome.SUCCESS, provider=PROVIDER_ADMIN_SSO, user=user)
     touch_user_last_seen(user)
 
