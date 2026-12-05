@@ -34,8 +34,3 @@ dev = []
 
 [tool.uv]
 package = false
-
-# TEMPORARY archive pin: 0.10.4 is not on PyPI yet (django-commons#53, #54). Remove this table after the
-# release, run `uv lock`, and push. Do not merge with it.
-[tool.uv.sources]
-shellui-django = { url = "https://github.com/shellui/django-commons/archive/92ae1af163b4449168eae62c3023b5db53b90021.tar.gz" }
