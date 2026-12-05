@@ -606,11 +606,15 @@ SHELLUI_ADMIN_SSO = admin_sso_from_env(
         'ADMIN_SSO_CLIENT_SECRET': os.getenv('ADMIN_SSO_CLIENT_SECRET', ''),
         'ADMIN_SSO_REDIRECT_URI': os.getenv('ADMIN_SSO_REDIRECT_URI', ''),
         'ADMIN_SSO_ISSUER': GLOBAL_ISSUER_URL,
+        # The code exchange is server to server, so it takes the internal base when there is one.
+        'ADMIN_SSO_TOKEN_BASE_URL': GLOBAL_OAUTH_BASE_URL,
     },
     debug=DEBUG,
 )
 if SHELLUI_ADMIN_SSO['enabled']:
     SHELLUI_ADMIN_SSO['jwks'] = GLOBAL_JWKS
+# Staff removed on global keeps an open admin session until it ends: no back-channel logout reaches here yet.
+ADMIN_SSO_SESSION_AGE = 3600
 
 # Regional provisioning API (role region). The dashboard (saas-service) signs each call with its
 # provisioning key; pin the public key here. Unset key or issuer leaves the API answering 404.

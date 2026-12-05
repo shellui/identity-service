@@ -241,7 +241,7 @@ Leave `SHELLUI_INSTANCE_ROLE` unset for a standalone deployment. `global` turns 
 | `OIDC_ID_TOKEN_TTL_SECONDS` | `300` | `id_token` lifetime |
 | `OIDC_BACKCHANNEL_TIMEOUT_SECONDS` | `3` | Back-channel logout POST timeout |
 | `GLOBAL_ISSUER_URL` | empty | Upstream issuer, relying party role (browser redirects and `iss` validation) |
-| `GLOBAL_ISSUER_INTERNAL_URL` | empty | Base URL for server-side calls to the upstream token endpoint. Unset uses `GLOBAL_ISSUER_URL`. Local stack: `http://identity:8000` on a regional server |
+| `GLOBAL_ISSUER_INTERNAL_URL` | empty | Base URL for server-side calls to the upstream token endpoint: the federation token call and the Django admin sign-in code exchange. Unset uses `GLOBAL_ISSUER_URL`. Local stack: `http://identity:8000` on a regional server |
 | `GLOBAL_JWKS` | empty | Pinned upstream JWKS JSON |
 | `GLOBAL_CLIENT_ID`, `GLOBAL_CLIENT_SECRET` | empty | Upstream client credentials |
 | `GLOBAL_REDIRECT_URI` | `{JWT_ISSUER}/oauth/upstream-callback` | Upstream redirect URI when the public URL differs |

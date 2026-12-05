@@ -73,14 +73,14 @@ def login_event_on_admin_session_login(sender, request, user, **kwargs):
 
 @receiver(user_logged_in)
 def admin_sso_login(sender, request, user, **kwargs):
-    """Regional admin sign-in through the global identity: audit it, and keep the email off the user.
+    """Regional admin sign-in through the global identity: audit it, and keep the global address off the user.
 
-    The admin user is not a directory account. With the global email on it, a regional sign-in
-    for that address would find a staff user and be refused.
+    The admin user is not a directory account. With the global email or username on it, a regional
+    sign-in or SCIM match for that address could find it.
     """
     if not request or not (getattr(request, 'path', '') or '').rstrip('/').endswith('/admin/sso/callback'):
         return
-    User.objects.filter(pk=user.pk).update(email='')
+    User.objects.filter(pk=user.pk).update(email='', username=f'shellui-{user.shellui_admin_sso.subject}')
     record_login_event(request=request, outcome=LoginOutcome.SUCCESS, provider=PROVIDER_ADMIN_SSO, user=user)
     touch_user_last_seen(user)
 

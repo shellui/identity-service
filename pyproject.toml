@@ -26,7 +26,7 @@ dependencies = [
     "python3-saml>=1.16.0",
     "defusedxml>=0.7.1",
     "celery==5.7.0",
-    "shellui-django[mcp,otel]==0.10.3",
+    "shellui-django[mcp,otel]==0.10.4",
 ]
 
 [dependency-groups]
@@ -34,3 +34,8 @@ dev = []
 
 [tool.uv]
 package = false
+
+# TEMPORARY: 0.10.4 is not on PyPI yet (django-commons#53, #54). Remove this table after the
+# release, run `uv lock`, and push. Do not merge with it.
+[tool.uv.sources]
+shellui-django = { git = "https://github.com/shellui/django-commons", rev = "92ae1af163b4449168eae62c3023b5db53b90021" }

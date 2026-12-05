@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -33,6 +34,7 @@ SSO = {
     'client_secret': 'test-client-secret',
     'jwks': build_jwks_document(_signing),
     'redirect_uri': '',
+    'token_base_url': 'http://identity:8000',
 }
 
 
@@ -63,6 +65,28 @@ class RegionAdminSsoTests(TestCase):
         token = _id_token(pending['nonce'], **claims)
         with mock.patch('shellui_django.admin_sso.views._exchange_code', return_value=token):
             return self.client.get('/admin/sso/callback/', {'code': 'abc', 'state': pending['state']})
+
+    def test_the_code_is_redeemed_at_the_internal_base_while_iss_stays_the_public_issuer(self):
+        self.client.get('/admin/sso/start/')
+        pending = self.client.session[SESSION_KEY]
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = json.dumps({'id_token': _id_token(pending['nonce'])}).encode()
+        opener = mock.MagicMock()
+        opener.open.return_value = reply
+        with mock.patch('shellui_django.admin_sso.views._jwks_opener', return_value=opener):
+            response = self.client.get('/admin/sso/callback/', {'code': 'abc', 'state': pending['state']})
+        self.assertEqual(opener.open.call_args.args[0].full_url, 'http://identity:8000/oauth/token')
+        self.assertEqual(response['Location'], '/admin/')
+        # The same token with another iss is refused: iss is checked against the public issuer.
+        self.client.logout()
+        self.client.get('/admin/sso/start/')
+        pending = self.client.session[SESSION_KEY]
+        reply.__enter__.return_value.read.return_value = json.dumps(
+            {'id_token': _id_token(pending['nonce'], iss='http://identity:8000')}
+        ).encode()
+        with mock.patch('shellui_django.admin_sso.views._jwks_opener', return_value=opener):
+            response = self.client.get('/admin/sso/callback/', {'code': 'abc', 'state': pending['state']})
+        self.assertEqual(response['Location'], '/admin/login/')
 
     def test_login_page_is_connect_with_shellui_only(self):
         body = self.client.get('/admin/login/').content.decode()
@@ -96,6 +120,8 @@ class RegionAdminSsoTests(TestCase):
         user = AdminSsoLink.objects.get(issuer=GLOBAL, subject='7').user
         self.assertEqual((user.is_staff, user.is_superuser), (True, True))
         self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.username, 'shellui-7')
+        self.assertEqual(self.client.session.get_expiry_age(), 3600)
         self.assertEqual(self.client.get('/admin/').status_code, 200)
         self.assertTrue(
             EventLog.objects.filter(event_type='identity.auth.login.succeeded', data__provider='shellui_admin_sso')
@@ -129,6 +155,10 @@ class RegionAdminSsoTests(TestCase):
         self._sign_in_with_shellui(is_staff=False, is_superuser=False)
         user = AdminSsoLink.objects.get(subject='7').user
         self.assertEqual((user.is_active, user.is_staff, user.is_superuser), (False, False, False))
+        # Staff granted again: the documented reactivation (docs/instance-roles.md) lets the next sign-in through.
+        User.objects.filter(shellui_admin_sso__subject='7').update(is_active=True)
+        self.client.logout()
+        self.assertEqual(self._sign_in_with_shellui()['Location'], '/admin/')
 
     def test_a_token_from_another_issuer_is_refused(self):
         response = self._sign_in_with_shellui(iss='https://id.region.example')
@@ -167,3 +197,7 @@ class RegionAdminSsoSettingsTests(TestCase):
         done = self._check(**region, ADMIN_SSO_CLIENT_SECRET='x', ADMIN_SSO_ISSUER='https://elsewhere.example')
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(f"'issuer': '{GLOBAL}'", done.stdout)
+        self.assertIn(f"'token_base_url': '{GLOBAL}'", done.stdout)
+        internal = self._check(**region, ADMIN_SSO_CLIENT_SECRET='x', GLOBAL_ISSUER_INTERNAL_URL='http://identity:8000')
+        self.assertEqual(internal.returncode, 0, internal.stderr)
+        self.assertIn("'token_base_url': 'http://identity:8000'", internal.stdout)
