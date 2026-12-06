@@ -115,10 +115,11 @@ def _send_or_fallback(*, path_body: dict, smtp_send, smtp_on_codes: frozenset[st
         if mapped is not None:
             raise AuthEmailError(status=mapped, error_code=exc.error_code) from None
         logger.warning(
-            'email_service_send_rejected template=%s status=%s error_code=%s',
+            'email_service_send_rejected template=%s status=%s error_code=%s fields=%s',
             path_body.get('template_key'),
             exc.status,
             exc.error_code,
+            exc.fields,
         )
         raise EmailUnavailable from None
     except EmailServiceUnreachable:

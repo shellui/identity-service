@@ -273,13 +273,36 @@ class DirectSendTests(TestCase):
         self.assertEqual(mail.outbox, [])
 
     @patch('apps.actions.email_client.requests.post')
-    def test_validation_error_does_not_fall_back_to_smtp(self, post):
+    def test_validation_error_is_returned_without_smtp(self, post):
         post.return_value = _accepted(400, 'validation_failed')
         response = self._invite()
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.data, {'error_code': 'email_unavailable'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data, {'error_code': 'validation_failed'})
         self.assertEqual(post.call_count, 1)
         self.assertEqual(mail.outbox, [])
+        response = self._magic()
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data, {'error_code': 'validation_failed'})
+        self.assertEqual(mail.outbox, [])
+
+    @patch('apps.actions.email_client.requests.post')
+    def test_refusal_log_names_status_error_code_and_fields_only(self, post):
+        rejected = _accepted(400, 'template_gone')
+        rejected.json.return_value = {
+            'error_code': 'template_gone',
+            'field_errors': {'variables.company_name': ['Acme secret value']},
+            'request_id': 'abc',
+        }
+        post.return_value = rejected
+        with self.assertLogs('apps.authapi.email_delivery', level='WARNING') as logs:
+            response = self._magic()
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data, {'error_code': 'email_unavailable'})
+        line = next(item for item in logs.output if 'email_service_send_rejected' in item)
+        self.assertIn('status=400', line)
+        self.assertIn('error_code=template_gone', line)
+        self.assertIn('fields=variables.company_name', line)
+        self.assertNotIn('Acme secret value', line)
 
     @patch('apps.actions.email_client.requests.post')
     def test_missing_app_url_still_uses_email_service(self, post):
