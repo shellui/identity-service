@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.17.1] - 2026-12-06
+
+### 🛠 Improvements
+
+- A magic link or invitation that email-service refuses with `validation_failed` answers `400 validation_failed`, not `503 email_unavailable`. Other refusals that are not passed through still answer `503 email_unavailable`.
+- The log line for an email-service refusal now includes `fields`, the names of the refused fields (never their values), next to the status and `error_code`.
+
 ## [0.17.0] - 2026-12-05
 
 ### ✨ Feature

@@ -35,6 +35,7 @@ PASSTHROUGH_SEND_CODES = {
     'provider_not_configured': 409,
     'auth_link_missing': 400,
     'auth_link_host_not_allowed': 400,
+    'validation_failed': 400,
 }
 
 
@@ -62,12 +63,15 @@ class EmailServiceRejected(Exception):
         error_code: str,
         retryable: bool = False,
         retry_after: int | None = None,
+        fields: str = '',
     ) -> None:
         super().__init__(error_code or str(status))
         self.status = status
         self.error_code = error_code or 'request_failed'
         self.retryable = retryable
         self.retry_after = retry_after
+        # Names of the fields email-service refused, for logs. Never their values.
+        self.fields = fields
 
 
 class EmailUnavailable(Exception):
@@ -139,6 +143,18 @@ def _error_code(response: requests.Response) -> str:
         return ''
     code = payload.get('error_code')
     return code.strip() if isinstance(code, str) else ''
+
+
+def _field_names(response: requests.Response) -> str:
+    """Comma-separated ``field_errors`` keys of a refusal. Values are not read."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return ''
+    fields = payload.get('field_errors') if isinstance(payload, dict) else None
+    if not isinstance(fields, dict):
+        return ''
+    return ','.join(sorted(str(name) for name in fields))[:200]
 
 
 def _outcome(status: int) -> str:
@@ -237,12 +253,14 @@ def post_json(path: str, body: dict, *, attempts: int | None = None) -> dict:
         if outcome == 'ok':
             return _read_json(response)
         code = _error_code(response) or 'request_failed'
+        fields = _field_names(response)
         retry_after = _retry_after(response)
         logger.warning(
-            'email_service_rejected path=%s status=%s error_code=%s attempt=%s',
+            'email_service_rejected path=%s status=%s error_code=%s fields=%s attempt=%s',
             path,
             response.status_code,
             code,
+            fields,
             attempt,
         )
         if outcome == 'unreachable':
@@ -262,6 +280,7 @@ def post_json(path: str, body: dict, *, attempts: int | None = None) -> dict:
             error_code=code,
             retryable=outcome == 'retry',
             retry_after=retry_after,
+            fields=fields,
         ) from None
     logger.warning('email_service_unreachable path=%s status=%s', path, last_status)
     raise EmailServiceUnreachable from None
