@@ -376,7 +376,14 @@ class AppTokenTests(TokenFixtureMixin, TestCase):
         for absent in ('pat_id', 'is_staff', 'avatar_url', 'shelluiPreferences', 'email_verified'):
             self.assertNotIn(absent, claims)
             self.assertNotIn(absent, claims['user_metadata'])
-        self.assertIn('sid', claims)
+        # Exactly what the install dialog says, plus standard JWT claims. No session marker.
+        self.assertEqual(
+            set(claims),
+            {
+                'iss', 'aud', 'exp', 'iat', 'jti', 'sub', 'role', 'token_type',
+                'user_id', 'email', 'company_id', 'user_metadata',
+            },
+        )
 
     def test_single_segment_app_id(self):
         response = self.mint(self.session()['access_token'], app_id='files')
