@@ -192,10 +192,12 @@ def load_verifying_key(*, public_pem: str, kid: str = '') -> JwtVerifyingKey:
 def build_jwks_document(
     active_key: JwtSigningKey,
     previous_keys: list[JwtVerifyingKey] | None = None,
+    next_keys: list[JwtVerifyingKey] | None = None,
 ) -> dict:
+    """Active key first, then the next key (published before it signs), then previous keys."""
     keys = [rsa_public_key_to_jwk(active_key.public_pem, active_key.kid)]
     seen_kids = {active_key.kid}
-    for entry in previous_keys or []:
+    for entry in [*(next_keys or []), *(previous_keys or [])]:
         if entry.kid in seen_kids:
             continue
         keys.append(rsa_public_key_to_jwk(entry.public_pem, entry.kid))
@@ -212,6 +214,8 @@ def resolve_jwt_configuration(
     key_id: str = '',
     previous_public_key_pem: str = '',
     previous_key_id: str = '',
+    next_public_key_pem: str = '',
+    next_key_id: str = '',
     accept_hs256_legacy: bool | None = None,
 ) -> dict:
     """
@@ -227,6 +231,11 @@ def resolve_jwt_configuration(
         previous_keys.append(
             load_verifying_key(public_pem=previous_pem, kid=previous_key_id)
         )
+    # Next key: public only, so it can never sign. Listed in JWKS ahead of a planned rotation.
+    next_keys: list[JwtVerifyingKey] = []
+    next_pem = normalize_pem(next_public_key_pem)
+    if next_pem:
+        next_keys.append(load_verifying_key(public_pem=next_pem, kid=next_key_id))
 
     if private_pem:
         signing_key = load_signing_key(
@@ -246,6 +255,7 @@ def resolve_jwt_configuration(
             'active_key_id': signing_key.kid,
             'signing_key_obj': signing_key,
             'previous_verifying_keys': previous_keys,
+            'next_verifying_keys': next_keys,
             'jwks_enabled': True,
             'accept_hs256_legacy': hs256_legacy,
             'requires_rs256': False,
@@ -260,6 +270,7 @@ def resolve_jwt_configuration(
             'active_key_id': '',
             'signing_key_obj': None,
             'previous_verifying_keys': [],
+            'next_verifying_keys': [],
             'jwks_enabled': False,
             'accept_hs256_legacy': hs256_legacy,
             'requires_rs256': True,
@@ -273,6 +284,7 @@ def resolve_jwt_configuration(
         'active_key_id': '',
         'signing_key_obj': None,
         'previous_verifying_keys': [],
+        'next_verifying_keys': [],
         'jwks_enabled': False,
         'accept_hs256_legacy': hs256_legacy,
         'requires_rs256': False,
@@ -295,5 +307,7 @@ def read_jwt_env() -> dict:
         'key_id': os.getenv('JWT_KEY_ID', ''),
         'previous_public_key_pem': os.getenv('JWT_PREVIOUS_PUBLIC_KEY', ''),
         'previous_key_id': os.getenv('JWT_PREVIOUS_KEY_ID', ''),
+        'next_public_key_pem': os.getenv('JWT_NEXT_PUBLIC_KEY', ''),
+        'next_key_id': os.getenv('JWT_NEXT_KEY_ID', ''),
         'accept_hs256_legacy': accept_hs256_legacy,
     }

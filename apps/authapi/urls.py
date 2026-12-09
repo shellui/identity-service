@@ -12,6 +12,7 @@ from apps.actions.scheduled_job_views import (
     ScheduledJobsView,
 )
 
+from .app_token_views import ShellUIAppTokenView
 from .audience_views import ShellUIAdminUserAudienceView
 from .invitation_views import (
     ShellUIAdminInvitationDetailView,
@@ -72,6 +73,7 @@ urlpatterns = [
     path('oauth/exchange', ShellUIOAuthExchangeView.as_view(), name='shellui-oauth-exchange'),
     path('oauth/session', ShellUIOAuthSessionView.as_view(), name='shellui-oauth-session'),
     path('token', ShellUITokenView.as_view(), name='shellui-token'),
+    path('app-token', ShellUIAppTokenView.as_view(), name='shellui-app-token'),
     path('logout', ShellUILogoutView.as_view(), name='shellui-logout'),
     path('sessions', ShellUISessionListView.as_view(), name='shellui-sessions'),
     path('sessions/<uuid:session_id>/revoke', ShellUISessionRevokeView.as_view(), name='shellui-session-revoke'),

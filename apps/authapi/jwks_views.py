@@ -37,6 +37,7 @@ class ShellUIJwksView(APIView):
         document = build_jwks_document(
             signing_key,
             getattr(settings, 'JWT_PREVIOUS_VERIFYING_KEYS', []),
+            getattr(settings, 'JWT_NEXT_VERIFYING_KEYS', []),
         )
         response = JsonResponse(document)
         response['Cache-Control'] = 'public, max-age=900'

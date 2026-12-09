@@ -666,6 +666,7 @@ JWT_ALGORITHM = _jwt_config['algorithm']
 JWT_ACTIVE_KEY_ID = _jwt_config['active_key_id']
 JWT_SIGNING_KEY = _jwt_config['signing_key_obj']
 JWT_PREVIOUS_VERIFYING_KEYS = _jwt_config['previous_verifying_keys']
+JWT_NEXT_VERIFYING_KEYS = _jwt_config['next_verifying_keys']
 JWT_ACCEPT_HS256_LEGACY = _jwt_config['accept_hs256_legacy']
 JWKS_ENABLED = _jwt_config['jwks_enabled']
 JWT_REQUIRES_RS256 = _jwt_config['requires_rs256']
@@ -680,6 +681,23 @@ SIMPLE_JWT.update(
 
 # Personal access tokens (PAT): JWT access token lifetime when creating a PAT (see views._issue_personal_access_token).
 PERSONAL_ACCESS_TOKEN_LIFETIME = _env_duration('PERSONAL_ACCESS_TOKEN_LIFETIME', timedelta(days=30))
+
+# Supabase-ready claims (docs/supabase.md). ``role`` is "authenticated" or empty, nothing else.
+JWT_ROLE_CLAIM = os.getenv('JWT_ROLE_CLAIM', 'authenticated').strip()
+if JWT_ROLE_CLAIM not in {'authenticated', ''}:
+    raise ImproperlyConfigured('JWT_ROLE_CLAIM must be "authenticated" or empty.')
+# true leaves ``role`` off shell session tokens. App tokens and PATs keep it.
+JWT_ROLE_ON_SESSION_TOKENS_DISABLED = _env_bool('JWT_ROLE_ON_SESSION_TOKENS_DISABLED', False)
+
+# Per-app tokens (POST /api/v1/app-token). Lifetime is capped at 15 minutes. The default follows
+# JWT_ACCESS_TOKEN_LIFETIME, cut to 15 minutes; an explicit value above 15 minutes fails at startup.
+APP_TOKENS_ENABLED = _env_bool('APP_TOKENS_ENABLED', True)
+APP_TOKEN_LIFETIME = _env_duration('APP_TOKEN_LIFETIME', min(JWT_ACCESS_TOKEN_LIFETIME, timedelta(minutes=15)))
+if APP_TOKEN_LIFETIME > timedelta(minutes=15) or APP_TOKEN_LIFETIME <= timedelta(0):
+    raise ImproperlyConfigured('APP_TOKEN_LIFETIME must be more than 0 and at most 15 minutes.')
+
+# /.well-known/openid-configuration on region and standalone. Global always serves it.
+OIDC_DISCOVERY_ENABLED = _env_bool('OIDC_DISCOVERY_ENABLED', True)
 
 # Optional MaxMind GeoLite2/GeoIP2 City database (.mmdb) for login audit country/city.
 # Install: uv add geoip2  — then set path to your .mmdb file.
@@ -814,6 +832,7 @@ AUTH_RATE_LIMITS = {
     'auth_settings': {'limit': _env_int('AUTH_RATE_LIMIT_SETTINGS', 30), 'window': 60},
     'admin_login': {'limit': _env_int('AUTH_RATE_LIMIT_ADMIN_LOGIN', 10), 'window': 300},
     'pat': {'limit': _env_int('AUTH_RATE_LIMIT_PAT', 30), 'window': 60},
+    'app_token': {'limit': _env_int('AUTH_RATE_LIMIT_APP_TOKEN', 120), 'window': 60},
     'magic_link': {'limit': _env_int('AUTH_RATE_LIMIT_MAGIC_LINK', 10), 'window': 60},
     'token_exchange': {'limit': _env_int('AUTH_RATE_LIMIT_TOKEN_EXCHANGE', 30), 'window': 60},
     'mcp_personal_agent': {'limit': _env_int('AUTH_RATE_LIMIT_MCP_PERSONAL_AGENT', 10), 'window': 3600},
@@ -979,6 +998,9 @@ if not DEBUG and not _skip_production_config_validation():
         _production_config_errors.append('JWT_ISSUER is required when DEBUG=false.')
     if not JWT_AUDIENCE:
         _production_config_errors.append('JWT_AUDIENCE is required when DEBUG=false.')
+    if JWT_ISSUER and JWT_ISSUER.endswith('/'):
+        # Token ``iss``, discovery ``issuer`` and RFC 8414 ``issuer`` must match byte for byte.
+        _production_config_errors.append('JWT_ISSUER must not end with "/".')
     if _production_config_errors:
         raise ImproperlyConfigured('\n'.join(_production_config_errors))
 

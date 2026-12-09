@@ -71,25 +71,29 @@ class OAuthAuthorizationServerMetadataView(APIView):
     )
     def get(self, request):
         base = _issuer() or request.build_absolute_uri('/').rstrip('/')
-        data = {
-            'issuer': base,
-            'authorization_endpoint': f'{base}/oauth/mcp/authorize',
-            'token_endpoint': f'{base}/oauth/token',
-            'registration_endpoint': f'{base}/oauth/mcp/register',
-            'device_authorization_endpoint': device_authorization_endpoint(base),
-            'response_types_supported': ['code'],
-            'grant_types_supported': [
-                'authorization_code',
-                'refresh_token',
-                DEVICE_CODE_GRANT,
-                AGENT_EXCHANGE_GRANT,
-            ],
-            'code_challenge_methods_supported': ['S256'],
-            'token_endpoint_auth_methods_supported': ['none'],
-            'scopes_supported': ['mcp'],
-            'resource_indicators_supported': True,
-        }
-        return JsonResponse(data)
+        return JsonResponse(authorization_server_metadata(base))
+
+
+def authorization_server_metadata(base: str) -> dict:
+    """RFC 8414 document. The regional OpenID discovery document is built from it too."""
+    return {
+        'issuer': base,
+        'authorization_endpoint': f'{base}/oauth/mcp/authorize',
+        'token_endpoint': f'{base}/oauth/token',
+        'registration_endpoint': f'{base}/oauth/mcp/register',
+        'device_authorization_endpoint': device_authorization_endpoint(base),
+        'response_types_supported': ['code'],
+        'grant_types_supported': [
+            'authorization_code',
+            'refresh_token',
+            DEVICE_CODE_GRANT,
+            AGENT_EXCHANGE_GRANT,
+        ],
+        'code_challenge_methods_supported': ['S256'],
+        'token_endpoint_auth_methods_supported': ['none'],
+        'scopes_supported': ['mcp'],
+        'resource_indicators_supported': True,
+    }
 
 
 class OAuthProtectedResourceMetadataView(APIView):

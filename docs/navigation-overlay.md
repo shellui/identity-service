@@ -64,6 +64,8 @@ Each installed app is third-party only, so `thirdParty` must be true. These fiel
 
 `path` is a navigation path, such as `notes` or `/notes`. The optional `icon` field is another `https` URL.
 
+The optional `appId` field is the marketplace catalog slug of the app, such as `notes` or `acme/notes`: lowercase letters, digits and hyphens, with at most one `/`, up to 80 characters. The shell uses it to request [app tokens](jwks.md#app-tokens). `capabilities` accepts `theme`, `locale`, `ui`, `navigate`, `storage`, `ai`, and `app-token`. Update every shell that shares an account before shells write `appId` or `app-token`: an older shell rejects or drops them.
+
 `order` and `hiddenPaths` hold navigation paths or app ids. `..`, spaces, and a second scheme are rejected. A path cannot start with `admin`, `__settings`, `legal`, `files`, `login`, `marketplace`, or `settings`.
 
 ## Titles, sections, and deleted sections

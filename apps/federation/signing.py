@@ -42,7 +42,11 @@ def public_jwks() -> dict:
         return {'keys': []}
     from apps.authapi.jwks import build_jwks_document
 
-    return build_jwks_document(key, getattr(settings, 'JWT_PREVIOUS_VERIFYING_KEYS', []))
+    return build_jwks_document(
+        key,
+        getattr(settings, 'JWT_PREVIOUS_VERIFYING_KEYS', []),
+        getattr(settings, 'JWT_NEXT_VERIFYING_KEYS', []),
+    )
 
 
 def verify_pinned(
