@@ -131,6 +131,22 @@ class UserPreferenceSerializer(serializers.Serializer):
 class ShellUIPersonalAccessTokenCreateSerializer(serializers.Serializer):
     read_only = serializers.BooleanField(required=False, default=False)
     name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    app_id = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=80,
+        help_text='Optional app id (catalog slug, for example "acme/kanban"). The token then has '
+        'aud "app:acme/kanban", for that app\'s backend. Shellui services reject it.',
+    )
+
+    def validate_app_id(self, value):
+        from .app_tokens import is_valid_app_id
+
+        if value and not is_valid_app_id(value):
+            raise serializers.ValidationError(
+                'Use lowercase letters, digits and hyphens, with at most one "/", up to 80 characters.'
+            )
+        return value
 
     def validate(self, attrs):
         raw = self.initial_data

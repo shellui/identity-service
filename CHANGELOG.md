@@ -21,6 +21,21 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### ✨ Feature
+
+- Shellui tokens work with Supabase third-party auth. Every user access token carries `sub` (the user id as text, equal to `user_id`) on every instance role. Shell session tokens, app tokens and personal access tokens carry `role: authenticated`. Refresh tokens, agent tokens and `id_token`s never do, and `role` on a refresh token is never copied into a new access token. `JWT_ROLE_ON_SESSION_TOKENS_DISABLED=true` leaves `role` off shell session tokens. `JWT_ROLE_CLAIM` accepts only `authenticated` or empty. See [Use Shellui tokens with Supabase](docs/supabase.md).
+- `POST /api/v1/app-token` returns a 5-minute token for one app: `aud` is the string `app:` followed by the app id and `token_type` is `app_access`, so no Shellui service accepts it. Only a shell session access token with a live session may call it. `APP_TOKENS_ENABLED`, `APP_TOKEN_LIFETIME` (at most 15 minutes) and `AUTH_RATE_LIMIT_APP_TOKEN` (120 per minute per user) configure it.
+- `POST /api/v1/personal-access-tokens` accepts an optional `app_id`. The token is then bound to that app (`aud` is `app:` followed by the app id). Migration `0026` adds a nullable `app_id` column.
+- `/.well-known/openid-configuration` answers on region and standalone too, built from the RFC 8414 document plus `jwks_uri`. `OIDC_DISCOVERY_ENABLED=false` turns it off there. Global is unchanged.
+- `JWT_NEXT_PUBLIC_KEY` and `JWT_NEXT_KEY_ID` publish the next signing key in JWKS before it signs, for verifiers that cache keys for up to 30 minutes.
+- The navigation overlay accepts an optional `appId` (lowercase catalog slug) on installed apps and the `app-token` capability.
+
+### 🔒 Security
+
+- With `DEBUG=false`, startup refuses a `JWT_ISSUER` that ends with `/`, so the token `iss`, the discovery `issuer` and the RFC 8414 `issuer` always match.
+
 ## [0.17.1] - 2026-12-06
 
 ### 🛠 Improvements

@@ -34,7 +34,7 @@ class OpenIdConfigurationView(FederationView):
 
     def get(self, request):
         if not is_global():
-            return _disabled()
+            return _discovery_for_token_verifiers(request)
         base = _public_issuer(request)
         return Response(
             {
@@ -68,6 +68,27 @@ class OpenIdConfigurationView(FederationView):
                 'code_challenge_methods_supported': ['S256'],
             }
         )
+
+
+def _discovery_for_token_verifiers(request):
+    """Region and standalone: no OpenID Provider, but the discovery document lets token verifiers
+    such as Supabase third-party auth find ``jwks_uri``. Built from the RFC 8414 document so the two
+    never differ. See docs/supabase.md."""
+    if not getattr(settings, 'OIDC_DISCOVERY_ENABLED', True):
+        return _disabled()
+    from apps.agents.oauth_views import authorization_server_metadata
+
+    base = _public_issuer(request)
+    document = {
+        **authorization_server_metadata(base),
+        'jwks_uri': f'{base}/.well-known/jwks.json',
+        'subject_types_supported': ['public'],
+        'id_token_signing_alg_values_supported': ['RS256'],
+        'claims_supported': ['iss', 'sub', 'aud', 'exp', 'iat', 'role', 'email', 'company_id'],
+    }
+    response = Response(document)
+    response['Cache-Control'] = 'public, max-age=900'
+    return response
 
 
 # Path ai-service global registers on identity-global (IDENTITY_GLOBAL_OIDC_CLIENTS).

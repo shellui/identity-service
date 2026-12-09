@@ -55,7 +55,8 @@ class StandalonePathTests(TestCase):
         self.assertIsNone(settings.CSRF_COOKIE_DOMAIN)
 
     def test_federation_endpoints_are_absent(self):
-        self.assertEqual(self.client.get('/.well-known/openid-configuration').status_code, 404)
+        # Discovery is served on every role so token verifiers find jwks_uri (docs/supabase.md).
+        self.assertEqual(self.client.get('/.well-known/openid-configuration').status_code, 200)
         self.assertEqual(self.client.get('/oauth/authorize').status_code, 404)
         # Regional OpenID code exchange is absent, but MCP shares ``POST /oauth/token`` (see MCP AS metadata).
         self.assertEqual(self.client.post('/oauth/token', {}, format='json').status_code, 400)

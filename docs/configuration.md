@@ -31,6 +31,12 @@ Behind TLS, also set `CSRF_TRUSTED_ORIGINS` to the full HTTPS URL (for example `
 | `PERSONAL_ACCESS_TOKEN_LIFETIME` | `30d` | Lifetime of new personal access tokens |
 | `JWT_PUBLIC_KEY`, `JWT_KEY_ID` | derived | Derived from the private key when unset |
 | `JWT_PREVIOUS_PUBLIC_KEY`, `JWT_PREVIOUS_KEY_ID` | empty | Previous key during a rotation, still published in JWKS |
+| `JWT_NEXT_PUBLIC_KEY`, `JWT_NEXT_KEY_ID` | empty | Next key, published in JWKS before it signs. See [key rotation](jwks.md#rotate-the-signing-key) |
+| `JWT_ROLE_CLAIM` | `authenticated` | `role` claim for [Supabase](supabase.md). Only `authenticated` or empty (no `role` on any token) is accepted |
+| `JWT_ROLE_ON_SESSION_TOKENS_DISABLED` | `false` | `true` leaves `role` off shell session tokens. App tokens and PATs keep it |
+| `APP_TOKENS_ENABLED` | `true` | Serve `POST /api/v1/app-token`. `false` answers **404** |
+| `APP_TOKEN_LIFETIME` | `5m` | App token lifetime. Defaults to `JWT_ACCESS_TOKEN_LIFETIME`, at most `15m` |
+| `OIDC_DISCOVERY_ENABLED` | `true` | Serve `/.well-known/openid-configuration` on region and standalone. Global always serves it |
 | `JWT_ACCEPT_HS256_LEGACY` | `false` | Accept HS256 tokens while moving from HS256 to RS256 |
 | `SELF_SERVICE_ACCOUNT_DELETE_MAX_IAT_AGE` | `5m` | Maximum age of `auth_time` for [account deletion](account-deletion.md) |
 
@@ -170,6 +176,7 @@ The entrypoint sets `--worker-tmp-dir /dev/shm` (the heartbeat file lives in mem
 | `AUTH_RATE_LIMIT_MAGIC_LINK` | `10` | Magic link requests per minute |
 | `AUTH_RATE_LIMIT_TOKEN_EXCHANGE` | `30` | Token exchange requests per minute, per client IP |
 | `AUTH_RATE_LIMIT_PAT` | `30` | Personal access token requests per minute |
+| `AUTH_RATE_LIMIT_APP_TOKEN` | `120` | App token requests per minute, per user |
 | `AUTH_RATE_LIMIT_NAVIGATION_OVERLAY_WRITE` | `30` | Navigation overlay writes (`PUT`, `DELETE`) per minute, per user |
 | `AUTH_RATE_LIMIT_ADMIN_LOGIN` | `10` | Django admin sign-ins per 5 minutes, per IP |
 | `STAFF_ADMIN_LOGIN_HARDENED` | on when the process starts with `DEBUG=false` | Per-account lockout and authenticator code on `/admin/login/`. Set `false` to keep password sign-in |

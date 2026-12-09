@@ -13,6 +13,7 @@ identity-service issues JWT access tokens, refresh tokens, and personal access t
 | Access token | 5 minutes | `JWT_ACCESS_TOKEN_LIFETIME` |
 | Refresh token | 7 days, rotated on every refresh | `JWT_REFRESH_TOKEN_LIFETIME` |
 | Personal access token | 30 days | `PERSONAL_ACCESS_TOKEN_LIFETIME` |
+| App token | 5 minutes, at most 15 | `APP_TOKEN_LIFETIME` |
 
 ### Claims
 
@@ -20,12 +21,66 @@ Besides the standard claims (`iss`, `aud`, `exp`, `iat`, `jti`, and `user_id`), 
 
 | Claim | Content |
 | --- | --- |
+| `sub` | The user id as text, equal to `user_id`, on every role |
+| `role` | `authenticated`, for [Supabase](supabase.md). Never on refresh tokens |
 | `email` | The user's email |
 | `company_id` | The company the token is for. A token is valid for one company only |
 | `user_metadata` | `name`, `full_name`, `avatar_url`, `is_staff`, `is_company_owner`, `shelluiPreferences`, and `groups` |
 | `app_metadata` | `provider`: how the user signed in (`google`, `magic_link`, `personal_access_token`, …) |
 | `auth_time` | When the user last signed in. A refresh keeps the original value |
 | `pat_id`, `pat_ro` | PATs only: the token ID and the read-only flag. New tokens do not include `pat_agm` |
+
+### Which token carries what
+
+The `aud`, `role` and `token_type` claims tell the token kinds apart:
+
+| Token | `aud` | `role` | `token_type` |
+| --- | --- | --- | --- |
+| Shell session access token (sign-in, refresh, CLI device login, regional exchange) | `JWT_AUDIENCE` | `authenticated` | `access` |
+| App token from `POST /api/v1/app-token` | `app:` + app id | `authenticated` | `app_access` |
+| Personal access token | `JWT_AUDIENCE` | `authenticated` | `access` |
+| Personal access token bound to an app | `app:` + app id | `authenticated` | `app_access` |
+| MCP agent token | MCP resource URL | none | `access` |
+| Refresh token | `JWT_AUDIENCE` | none | `refresh` |
+
+`aud` is always a single string. `JWT_ROLE_ON_SESSION_TOKENS_DISABLED=true` leaves `role` off shell session tokens. Shellui services accept `token_type` `access` with their audience only, so they refuse app tokens.
+
+## App tokens
+
+`POST /api/v1/app-token` returns a token for one app. The shell calls it with its session token and passes the result to that app's frame, for example for a Supabase project ([Use Shellui tokens with Supabase](supabase.md)). In this request, `ACCESS_TOKEN` holds a shell session access token:
+
+```bash
+curl -X POST https://auth.example.com/api/v1/app-token \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"app_id": "acme/kanban"}'
+```
+
+The response follows the RFC 8693 token exchange shape:
+
+```json
+{
+  "access_token": "…",
+  "token_type": "Bearer",
+  "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+  "audience": "app:acme/kanban",
+  "expires_in": 300,
+  "expires_at": 1765300000
+}
+```
+
+The endpoint follows these rules:
+
+- **Bearer**: a shell session access token with a live session. Personal access tokens, agent tokens, refresh tokens and app tokens get **401**
+- **`app_id`**: lowercase letters, digits and hyphens, with at most one `/`, up to 80 characters. Anything else gets **400** `invalid_app_id`. identity-service does not check that the app is installed: each app backend checks its own entitlements
+- **Claims**: `sub`, `role`, `email`, `company_id`, `user_metadata` (`name`, `full_name`, `is_company_owner`, `groups`), `app_metadata.provider`, `auth_time` and `sid`. No avatar, preferences or staff flag
+- **Limits**: 120 requests per minute per user (`AUTH_RATE_LIMIT_APP_TOKEN`). `APP_TOKENS_ENABLED=false` answers **404**
+
+A personal access token can be bound to an app too: send `app_id` to `POST /api/v1/personal-access-tokens`.
+
+## Discovery document
+
+`GET /.well-known/openid-configuration` answers on every [instance role](instance-roles.md). On global it describes the OpenID Provider. On region and standalone it is built from the RFC 8414 document at `/.well-known/oauth-authorization-server`, plus `jwks_uri`, so token verifiers such as Supabase find the keys. `issuer` equals the token `iss`. Set `OIDC_DISCOVERY_ENABLED=false` to stop serving it on region and standalone.
 
 ### Groups claim
 
@@ -62,7 +117,7 @@ curl -s https://auth.example.com/.well-known/jwks.json | jq .
 }
 ```
 
-Tokens have a `kid` header that matches the active signing key. During a [key rotation](#rotate-the-signing-key), the endpoint lists the previous key too.
+Tokens have a `kid` header that matches the active signing key. During a [key rotation](#rotate-the-signing-key), the endpoint lists the next key before it signs, and the previous key until old tokens expire.
 
 ## Verify a token
 
@@ -105,6 +160,8 @@ With `DEBUG=false`, identity-service refuses to start without an RSA private key
 | `JWT_KEY_ID` | No | `kid`. Defaults to the RFC 7638 JWK thumbprint |
 | `JWT_PREVIOUS_PUBLIC_KEY` | No | Previous public key during a rotation, still published in JWKS |
 | `JWT_PREVIOUS_KEY_ID` | No | `kid` of the previous key. Derived when unset |
+| `JWT_NEXT_PUBLIC_KEY` | No | Next public key, published in JWKS before it signs |
+| `JWT_NEXT_KEY_ID` | No | `kid` of the next key. Derived when unset |
 | `JWT_ACCEPT_HS256_LEGACY` | No | `false` once RS256 is set. `true` with `DEBUG=false` fails startup (`authapi.E006`) |
 
 Generate a key with `uv run python manage.py generate_jwt_keys`, or with Docker as shown in [Run identity-service](getting-started.md#deploy-to-production). The key is 3072-bit RSA by default (2048 bits minimum).
@@ -129,12 +186,17 @@ With `DEBUG=true` and no `JWT_PRIVATE_KEY`, tokens are signed with HS256 and `SE
 
 ## Rotate the signing key
 
+Verifiers cache the JWKS: 15 minutes by default, and up to 30 minutes for Supabase. Publish the new key before it signs, so no verifier sees a `kid` it does not know:
+
 1. Generate a new key with `generate_jwt_keys`.
-2. Move the current public key to `JWT_PREVIOUS_PUBLIC_KEY`, and its `kid` to `JWT_PREVIOUS_KEY_ID` if you set a custom one.
-3. Set the new private key as `JWT_PRIVATE_KEY`, and update `JWT_KEY_ID` if you use a custom `kid`.
-4. Deploy. New tokens use the new key, and JWKS lists both keys.
-5. Wait until every token signed with the old key has expired: the longest of `PERSONAL_ACCESS_TOKEN_LIFETIME` (30 days by default) and `JWT_REFRESH_TOKEN_LIFETIME` (7 days).
-6. Remove the `JWT_PREVIOUS_*` variables. Leave `JWT_ACCEPT_HS256_LEGACY` unset or `false`. Production refuses `true`.
+2. Set its public key as `JWT_NEXT_PUBLIC_KEY`, and `JWT_NEXT_KEY_ID` if you use a custom `kid`. Deploy. JWKS lists the next key, and tokens are still signed with the current key.
+3. Wait at least 1 hour.
+4. Move the current public key to `JWT_PREVIOUS_PUBLIC_KEY`, and its `kid` to `JWT_PREVIOUS_KEY_ID` if you set a custom one.
+5. Set the new private key as `JWT_PRIVATE_KEY`, update `JWT_KEY_ID` if you use a custom `kid`, and remove the `JWT_NEXT_*` variables. Deploy. New tokens use the new key, and JWKS lists both keys.
+6. Wait until every token signed with the old key has expired: the longest of `PERSONAL_ACCESS_TOKEN_LIFETIME` (30 days by default) and `JWT_REFRESH_TOKEN_LIFETIME` (7 days).
+7. Remove the `JWT_PREVIOUS_*` variables. Leave `JWT_ACCEPT_HS256_LEGACY` unset or `false`. Production refuses `true`.
+
+An emergency rotation after a leak skips steps 2 and 3. Verifiers that cache the JWKS refuse new tokens until they fetch it again.
 
 ## Security notes
 
@@ -146,5 +208,6 @@ With `DEBUG=true` and no `JWT_PRIVATE_KEY`, tokens are signed with HS256 and `SE
 ## Related
 
 - [Metrics and access tokens](metrics.md): personal access tokens
+- [Use Shellui tokens with Supabase](supabase.md): app tokens and RLS policies
 - [OAuth login](oauth-login.md): how tokens reach the shell
 - [Security hardening](security-hardening.md)

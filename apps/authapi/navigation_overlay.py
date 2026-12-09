@@ -29,6 +29,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.actions.emit import emit_event_if_rules
+from apps.authapi.app_tokens import APP_ID_MAX_LENGTH, is_valid_app_id
 from apps.authapi.models import UserNavigationOverlay
 from apps.authapi.permissions import ShellUIPermission
 from apps.authapi.throttling import check_rate_limit
@@ -53,7 +54,7 @@ MAX_DELETED_SECTIONS = 50
 MAX_ORIGIN_LENGTH = 2048
 
 # Overlay entries are third-party only. ``auth`` is never accepted.
-THIRD_PARTY_CAPABILITIES = frozenset({'theme', 'locale', 'ui', 'navigate', 'storage', 'ai'})
+THIRD_PARTY_CAPABILITIES = frozenset({'theme', 'locale', 'ui', 'navigate', 'storage', 'ai', 'app-token'})
 
 # First path segment, compared case-insensitively. Keep this list in sync with
 # the reserved paths in the Shellui shell (packages/sdk, plus admin from
@@ -82,7 +83,7 @@ _SECTION_ID_RE = re.compile(r'^(group|custom):[a-z0-9][a-z0-9._-]{0,62}$')
 APP_REQUIRED_KEYS = frozenset(
     {'id', 'name', 'origin', 'url', 'path', 'thirdParty', 'capabilities', 'installedAt', 'updatedAt'}
 )
-APP_OPTIONAL_KEYS = frozenset({'icon'})
+APP_OPTIONAL_KEYS = frozenset({'icon', 'appId'})
 APP_KEYS = APP_REQUIRED_KEYS | APP_OPTIONAL_KEYS
 SCOPING_KEYS = frozenset({'company_id', 'user_id', 'userId', 'user'})
 
@@ -453,6 +454,14 @@ def _installed_app(value, *, index: int) -> dict:
     }
     if 'icon' in value:
         cleaned['icon'] = _https_url(value.get('icon'), label=f'{label}.icon')
+    if 'appId' in value:
+        # The catalog slug. App tokens carry it as aud "app:<appId>" (docs/supabase.md).
+        if not is_valid_app_id(value.get('appId')):
+            raise OverlayValidationError(
+                f'{label}.appId must be a catalog slug: lowercase letters, digits and hyphens, '
+                f'at most one "/", up to {APP_ID_MAX_LENGTH} characters.'
+            )
+        cleaned['appId'] = value['appId']
     return cleaned
 
 
@@ -534,6 +543,7 @@ class InstalledAppSerializer(serializers.Serializer):
     url = serializers.CharField(max_length=MAX_URL_LENGTH)
     path = serializers.CharField(max_length=MAX_PATH_LENGTH)
     icon = serializers.CharField(required=False, max_length=MAX_URL_LENGTH)
+    appId = serializers.CharField(required=False, max_length=APP_ID_MAX_LENGTH)
     thirdParty = serializers.BooleanField()
     capabilities = serializers.ListField(child=serializers.CharField(max_length=32))
     installedAt = serializers.CharField(max_length=40)

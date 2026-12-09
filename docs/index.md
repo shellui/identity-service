@@ -94,6 +94,7 @@ Pick the row that matches what you are doing today:
 | Trust one upstream identity provider, or be that provider | [Instance roles](instance-roles.md) |
 | Restrict who can join a company | [Company access](company-access.md) |
 | Verify Shellui tokens in another service | [JWT and JWKS](jwks.md) |
+| Use Shellui sign-in in a Supabase project | [Use Shellui tokens with Supabase](supabase.md) |
 | Connect a headless MCP agent without pasting a token | [MCP device login](mcp-device-flow.md) |
 | Run automation when users join or leave | [Webhooks](actions.md) and [n8n](n8n.md) |
 | Audit sign-ins and changes | [Event log](event-log.md) |
@@ -113,6 +114,7 @@ These are the endpoints you meet first. The full, interactive reference is serve
 | `POST /api/v1/token?grant_type=refresh_token` | Refresh a session |
 | `GET /api/v1/user` | Current user profile and `user_metadata` |
 | `GET`, `PUT`, `DELETE /api/v1/navigation-overlay` | Saved navigation overlay for the signed-in account |
+| `POST /api/v1/app-token` | Short-lived token for one app, for example a [Supabase](supabase.md) project |
 | `GET /.well-known/jwks.json` | Public keys for token verification |
 | `GET /health/live` | Liveness probe for load balancers |
 

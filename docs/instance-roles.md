@@ -4,7 +4,7 @@ description: Run identity-service on its own, as an OpenID Provider, or as a rel
 
 # Instance roles
 
-`SHELLUI_INSTANCE_ROLE` selects how this process behaves. Leave it unset and identity-service is a standalone deployment: sign-in, tokens, SCIM, SAML, and webhooks stay as they are, and the endpoints on this page answer **404**.
+`SHELLUI_INSTANCE_ROLE` selects how this process behaves. Leave it unset and identity-service is a standalone deployment: sign-in, tokens, SCIM, SAML, and webhooks stay as they are, and the endpoints on this page answer **404**. The exception is `/.well-known/openid-configuration`: every role serves it so token verifiers find the keys, see [JWT and JWKS](jwks.md#discovery-document).
 
 | Value | Role |
 | --- | --- |
@@ -28,7 +28,7 @@ A confidential client whose `redirect_uris` include a path `/oauth/mcp/signin/co
 | `GET` or `POST /oauth/userinfo` | Profile for the opaque access token |
 | `GET /.well-known/jwks.json` | Signing keys, the same document API tokens use |
 
-`id_token` and userinfo carry `sub`, `email`, and `email_verified`. `email_verified` is the boolean `true` only after a completed sign-in that proved the address (a magic link, or a provider that reported the address as verified). The tokens do not carry `is_staff` or `is_superuser`, except for [Django admin sign-in clients](#django-admin-sign-in-for-services). API access tokens issued in this role also carry `sub` (the same value as the `id_token`) and `email_verified`, which the dashboard reads before it lets an owner create a company.
+`id_token` and userinfo carry `sub`, `email`, and `email_verified`. `email_verified` is the boolean `true` only after a completed sign-in that proved the address (a magic link, or a provider that reported the address as verified). The tokens do not carry `is_staff` or `is_superuser`, except for [Django admin sign-in clients](#django-admin-sign-in-for-services). API access tokens carry `sub` on every role. In this role, `sub` is the same value as the `id_token`, and tokens also carry `email_verified`, which the dashboard reads before it lets an owner create a company.
 
 A successful sign-in on the provider sets a host-only cookie, `shellui_op_session`, on the path `/oauth/`. It is not the Django session cookie. `POST /api/v1/logout` sends a [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) token to each client's `backchannel_logout_uri`. The logout event object on that token is empty.
 
