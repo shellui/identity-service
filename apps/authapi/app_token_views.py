@@ -122,7 +122,6 @@ class ShellUIAppTokenView(APIView):
             )
         _refuse_deleting_company(company)
 
-        claims = request.auth
         access = ShellUIAppAccessToken.for_user(user)
         access.set_exp(lifetime=settings.APP_TOKEN_LIFETIME)
         access['aud'] = app_audience(app_id)
@@ -135,12 +134,8 @@ class ShellUIAppTokenView(APIView):
             'is_company_owner': _is_user_company_owner(user, company),
             'groups': _user_group_names(user, company),
         }
-        prior_app_metadata = claims.get('app_metadata')
-        provider = prior_app_metadata.get('provider') if isinstance(prior_app_metadata, dict) else None
-        access['app_metadata'] = {'provider': provider} if isinstance(provider, str) else {}
-        if claims.get('auth_time') is not None:
-            access['auth_time'] = claims.get('auth_time')
-        access['sid'] = str(claims.get('sid'))
+        # No app_metadata, auth_time or sid: an app backend gets what the install dialog says and no
+        # session marker it could use to follow a person across apps.
         apply_supabase_claims(access, user, KIND_APP)
 
         token = str(access)

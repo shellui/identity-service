@@ -35,6 +35,11 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### 🔒 Security
 
 - With `DEBUG=false`, startup refuses a `JWT_ISSUER` that ends with `/`, so the token `iss`, the discovery `issuer` and the RFC 8414 `issuer` always match.
+- App tokens carry only the claims the install dialog names: account ID, name, email address, company, groups and company ownership, plus `iss`, `aud`, `exp`, `iat`, `jti`, `sub`, `role` and `token_type`. They no longer carry `app_metadata`, `auth_time` or `sid`, so an app backend gets no session marker.
+
+### 📚 Documentation
+
+- The Supabase guide warns to check `app.shellui_trusted()` before using the `service_role` key. `jwks.md` states which services check `token_type` and which check only the audience.
 
 ## [0.17.1] - 2026-12-06
 

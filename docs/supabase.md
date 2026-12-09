@@ -15,7 +15,7 @@ The shell asks identity-service for a token minted for your app only, and passes
 3. identity-service returns a token with `aud` set to `app:` plus your app id, valid for 5 minutes.
 4. Supabase checks the signature against the Shellui JSON Web Key Set (JWKS), and your RLS policies check the issuer, the audience and the company.
 
-Shellui services refuse app tokens, so a token minted for your app cannot call storage, email or any other Shellui API.
+Shellui services refuse app tokens because the audience does not match, so a token minted for your app cannot call storage, email or any other Shellui API when each service has `IDENTITY_AUDIENCE` set.
 
 ## Before you start
 
@@ -236,6 +236,7 @@ Edge Functions let the database verify the token:
 
 - Create the supabase-js client inside the function with `accessToken` returning the token from the `Authorization` header, and let RLS decide
 - To read the caller's claims without JWT code, call an RPC such as `app.whoami()` that returns `auth.jwt()` and checks `app.shellui_trusted()`
+- Check `app.shellui_trusted()` before you use the `service_role` key. A function that switches to `service_role` skips RLS, so run the check first and refuse the call when it is false, then filter every query by the `sub` and `company_id` claims
 - Set `verify_jwt = false` for functions called with Shellui tokens. Supabase does not document whether `verify_jwt` accepts third-party tokens
 
 ## Token claims
@@ -251,8 +252,10 @@ An app token is a JWT signed with RS256, with a `kid` header that matches the is
 | `email` | The person's email address |
 | `company_id` | The company id, a number |
 | `user_metadata` | `name`, `full_name`, `is_company_owner` and `groups` |
-| `app_metadata` | `provider`: how the person signed in |
 | `token_type` | `app_access` |
+| `user_id`, `exp`, `iat`, `jti` | The Shellui user id, expiry, issue time and token id |
+
+The token has no `app_metadata`, `auth_time` or `sid`, so an app backend gets no session marker.
 
 A personal access token bound to your app also carries `pat_id` and `pat_ro`.
 

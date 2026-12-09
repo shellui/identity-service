@@ -43,7 +43,7 @@ The `aud`, `role` and `token_type` claims tell the token kinds apart:
 | MCP agent token | MCP resource URL | none | `access` |
 | Refresh token | `JWT_AUDIENCE` | none | `refresh` |
 
-`aud` is always a single string. `JWT_ROLE_ON_SESSION_TOKENS_DISABLED=true` leaves `role` off shell session tokens. Shellui services accept `token_type` `access` with their audience only, so they refuse app tokens.
+`aud` is always a single string. `JWT_ROLE_ON_SESSION_TOKENS_DISABLED=true` leaves `role` off shell session tokens. Shellui services verify the signature, issuer and `aud` against `JWT_AUDIENCE`, so they refuse app tokens because of the audience. Storage, Marketplace and SaaS also require `token_type` `access`. Hosting refuses refresh tokens only. Email and AI check the audience and do not look at `token_type`, so keep `IDENTITY_AUDIENCE` set on every service.
 
 ## App tokens
 
@@ -73,7 +73,7 @@ The endpoint follows these rules:
 
 - **Bearer**: a shell session access token with a live session. Personal access tokens, agent tokens, refresh tokens and app tokens get **401**
 - **`app_id`**: lowercase letters, digits and hyphens, with at most one `/`, up to 80 characters. Anything else gets **400** `invalid_app_id`. identity-service does not check that the app is installed: each app backend checks its own entitlements
-- **Claims**: `sub`, `role`, `email`, `company_id`, `user_metadata` (`name`, `full_name`, `is_company_owner`, `groups`), `app_metadata.provider`, `auth_time` and `sid`. No avatar, preferences or staff flag
+- **Claims**: `sub`, `role`, `email`, `company_id`, `user_metadata` (`name`, `full_name`, `is_company_owner`, `groups`), `user_id` and the standard claims (`iss`, `aud`, `exp`, `iat`, `jti`, `token_type`). No `app_metadata`, `auth_time` or `sid`, no avatar, preferences or staff flag
 - **Limits**: 120 requests per minute per user (`AUTH_RATE_LIMIT_APP_TOKEN`). `APP_TOKENS_ENABLED=false` answers **404**
 
 A personal access token can be bound to an app too: send `app_id` to `POST /api/v1/personal-access-tokens`.
