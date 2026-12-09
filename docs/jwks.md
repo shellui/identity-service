@@ -43,7 +43,7 @@ The `aud`, `role` and `token_type` claims tell the token kinds apart:
 | MCP agent token | MCP resource URL | none | `access` |
 | Refresh token | `JWT_AUDIENCE` | none | `refresh` |
 
-`aud` is always a single string. `JWT_ROLE_ON_SESSION_TOKENS_DISABLED=true` leaves `role` off shell session tokens. Shellui services verify the signature, issuer and `aud` against `JWT_AUDIENCE`, so they refuse app tokens because of the audience. Storage and SaaS also require `token_type` `access`. Marketplace and the AI global MCP route refuse a `token_type` that is present and is not `access`. Hosting refuses refresh tokens only. Email and the other AI routes check the audience and do not look at `token_type`. Keep `IDENTITY_AUDIENCE` set on every service.
+`aud` is always a single string. `JWT_ROLE_ON_SESSION_TOKENS_DISABLED=true` leaves `role` off shell session tokens. Shellui services verify the signature, issuer and `aud` against `JWT_AUDIENCE`, so they refuse app tokens because of the audience. Storage and SaaS also require `token_type` `access`. Marketplace and the AI global MCP route refuse a `token_type` that is present and is not `access`. The AI global MCP route checks `aud` against `GLOBAL_IDENTITY_AUDIENCE` (default `shellui`), not `IDENTITY_AUDIENCE`. Hosting refuses refresh tokens only. Email and the other AI routes check the audience and do not look at `token_type`. Keep `IDENTITY_AUDIENCE` set on every service.
 
 ## App tokens
 
