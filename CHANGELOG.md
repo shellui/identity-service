@@ -39,7 +39,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### 📚 Documentation
 
-- The Supabase guide warns to check `app.shellui_trusted()` before using the `service_role` key. `jwks.md` states which services check `token_type` and which check only the audience.
+- The Supabase guide warns to check `app.shellui_trusted()` before using the `service_role` key. `jwks.md` states which services require `token_type` `access` (Storage, SaaS), which refuse a present `token_type` that is not `access` (Marketplace, the AI global MCP route), and which check only the audience.
 
 ## [0.17.1] - 2026-12-06
 
