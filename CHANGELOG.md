@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🛠 Improvements
+
+- On a region, `POST /api/v1/provisioning/companies/{id}/members` with role `owner` now promotes a person who is already a member instead of answering `409 member_exists` (**200**, **201** for a new member). A staff invite of an existing member still answers `409 member_exists`.
+
+### 🔒 Security
+
+- Adding a member whose email already belongs to a local account links that account to the global subject only when the body carries `email_verified: true` and this server saw the owner of the address prove it: a recorded verified sign-in (`VerifiedEmail`, now kept on a region too), or a magic link sent to that address and redeemed by that same account. A link redeemed by another account, or by an account since deleted, proves nothing, and a magic link sign-in now records the account on the link. Linking is written to the event log as `identity.user.linked`. Otherwise it answers `409` with `email_not_verified` or `regional_email_not_verified` and links nothing. Before, any local account with that email was linked, so an address asserted by a company identity provider could be linked to a global account. Adding an existing regional account as staff (no `email_verified`) now answers `409 email_not_verified` instead of linking it. Company creation is unchanged.
+- A password sign-in on the provider no longer records the address on a region: a password proves nothing about the mailbox.
+
 ## [0.18.0] - 2026-12-10
 
 ### ✨ Feature

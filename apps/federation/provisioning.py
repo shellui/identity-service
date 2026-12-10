@@ -37,6 +37,7 @@ from apps.federation.models import (
     UpstreamAccount,
 )
 from apps.federation.role import is_region
+from apps.federation.session import email_is_proven_locally
 from apps.federation.signing import CLOCK_SKEW
 from apps.federation.users import create_unprivileged_user
 
@@ -430,8 +431,14 @@ def _create(data: dict) -> Response:
     return Response(_detail(row), status=201)
 
 
-def _owner_user(*, subject: str, email: str, full_name: str):
-    """Owner linked by global subject. Never staff, never sets staff flags."""
+def _owner_user(*, subject: str, email: str, full_name: str, email_verified: bool | None = None):
+    """Owner linked by global subject. Never staff, never sets staff flags.
+
+    ``email_verified`` is None when the caller does not check. When it is set, an existing
+    local account is linked by email only if the global address is verified (``True``) and
+    this server also saw its owner prove the address. Otherwise it is refused, because an
+    address a person merely typed or a company identity provider asserted proves nothing.
+    """
     issuer = _global_issuer()
     link = UpstreamAccount.objects.select_related('user').filter(issuer=issuer, sub=subject).first()
     if link is not None:
@@ -444,6 +451,13 @@ def _owner_user(*, subject: str, email: str, full_name: str):
             user = create_unprivileged_user(email=email, full_name=full_name)
         elif UpstreamAccount.objects.filter(user=user, issuer=issuer).exists():
             raise ProvisioningError(409, 'subject_mismatch', 'The owner email is linked to another subject.')
+        elif email_verified is not None:
+            if email_verified is not True:
+                raise ProvisioningError(409, 'email_not_verified', 'The email is not verified on the global server.')
+            if not email_is_proven_locally(user):
+                raise ProvisioningError(
+                    409, 'regional_email_not_verified', 'The existing account on this region has an unproven email.'
+                )
     if not user.is_active:
         raise ProvisioningError(409, 'user_inactive', 'The owner account is inactive.')
     if is_staff_account(user):
@@ -542,20 +556,31 @@ def _add_member(row: ProvisionedCompany, data: dict) -> Response:
         raise ProvisioningError(400, 'invalid_request', 'name must be a string.')
     company = row.company
     issuer = _global_issuer()
-    if UpstreamAccount.objects.filter(
-        issuer=issuer,
-        sub=subject,
-        user__company_memberships__company=company,
-    ).exists():
+    linked = UpstreamAccount.objects.select_related('user').filter(issuer=issuer, sub=subject).first()
+    known = linked.user if linked is not None else User.objects.filter(email__iexact=email).order_by('pk').first()
+    already = known is not None and CompanyMembership.objects.filter(company=company, user=known).exists()
+    if already and role != 'owner':
         raise ProvisioningError(409, 'member_exists', 'That person is already a member.')
-    existing = User.objects.filter(email__iexact=email).order_by('pk').first()
-    if existing is not None and CompanyMembership.objects.filter(company=company, user=existing).exists():
-        raise ProvisioningError(409, 'member_exists', 'That person is already a member.')
-    user, _created = _owner_user(subject=subject, email=email, full_name=full_name)
-    set_company_access(company, user, enabled=True)
-    if role == 'owner':
-        company.owners.add(user)
-    return Response(_member_body(user, subject, _member_role(company, user)), status=201)
+    with transaction.atomic():
+        user, _created = _owner_user(
+            subject=subject, email=email, full_name=full_name, email_verified=data.get('email_verified') is True
+        )
+        set_company_access(company, user, enabled=True)
+        if role == 'owner':
+            company.owners.add(user)
+        if linked is None and not _created:
+            _audit_link(company, user, subject)
+    return Response(_member_body(user, subject, _member_role(company, user)), status=200 if already else 201)
+
+
+def _audit_link(company: Company, user, subject: str) -> None:
+    """Record in the event log that an existing account was linked to a global one."""
+    from apps.actions.emit import emit_event_if_rules
+    from apps.actions.identity_payloads import user_event_payload
+
+    payload = user_event_payload(user, source='provisioning')
+    payload['global_subject'] = subject
+    emit_event_if_rules('identity.user.linked', company, payload)
 
 
 def _set_member_role(row: ProvisionedCompany, subject: str, data: dict) -> Response:
