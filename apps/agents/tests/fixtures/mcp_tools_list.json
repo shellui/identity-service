@@ -392,6 +392,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "app_id": {
+          "description": "Optional app id (catalog slug, for example \"acme/kanban\"). The token then has aud \"app:acme/kanban\", for that app's backend. Shellui services reject it.",
+          "type": "string"
         }
       },
       "additionalProperties": false
@@ -408,6 +412,7 @@
       "query_fields": null,
       "query_required": null,
       "body_fields": [
+        "app_id",
         "name",
         "read_only"
       ],

@@ -164,6 +164,12 @@ class PersonalAccessToken(models.Model):
         help_text='Retained column. Global metrics access is no longer issued or accepted.',
     )
     name = models.CharField(max_length=200, blank=True)
+    app_id = models.CharField(
+        max_length=80,
+        null=True,
+        blank=True,
+        help_text='App the token is bound to (aud "app:" plus this id). Empty for a plain token.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     revoked_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_used_at = models.DateTimeField(null=True, blank=True)

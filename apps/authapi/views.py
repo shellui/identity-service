@@ -29,7 +29,8 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
-from .tokens import ShellUIAccessToken, ShellUIRefreshToken
+from .app_tokens import KIND_PAT, KIND_SESSION, app_audience, apply_supabase_claims
+from .tokens import ShellUIAccessToken, ShellUIAppAccessToken, ShellUIRefreshToken
 
 from . import metrics as auth_metrics
 from config.request_context import url_without_query
@@ -565,6 +566,7 @@ def _issue_tokens(user: User, company: Company, *, family_id: uuid.UUID | None =
     access = refresh.access_token
     access['user'] = user_payload
     access['company_id'] = company.id
+    apply_supabase_claims(access, user, KIND_SESSION)
     bind_access_session(access=access, session_id=session.id)
     return {
         'refresh': str(refresh),
@@ -922,14 +924,15 @@ def _issue_shellui_tokens(
     access['company_id'] = company.id
     access['user_metadata'] = user_metadata
     access['app_metadata'] = app_metadata
+    # ``sub`` is str(user.pk) on every role. On global the dashboard (saas-service) reads the same
+    # subject as the id_token.
+    apply_supabase_claims(access, user, KIND_SESSION)
     from apps.federation.role import is_global
 
     if is_global():
         from apps.federation.session import email_is_verified
 
-        # The dashboard (saas-service) reads the same subject as the id_token, and only lets a
-        # verified owner create a company.
-        access['sub'] = str(user.pk)
+        # The dashboard only lets a verified owner create a company.
         access['email_verified'] = email_is_verified(user)
     refresh['user_metadata'] = user_metadata
     refresh['company_id'] = company.id
@@ -972,10 +975,16 @@ def _issue_personal_access_token(
     *,
     read_only: bool,
     name: str = '',
+    app_id: str | None = None,
 ) -> tuple[PersonalAccessToken, str]:
     _refuse_deleting_company(company)
     pat_id = uuid.uuid4()
-    access = ShellUIAccessToken.for_user(user)
+    if app_id:
+        # Bound to one app: only that app's backend (for example a Supabase project) accepts it.
+        access = ShellUIAppAccessToken.for_user(user)
+        access['aud'] = app_audience(app_id)
+    else:
+        access = ShellUIAccessToken.for_user(user)
     preferences = _user_preferences_payload(user)
     resolved_avatar = _resolve_avatar_url_for_jwt(user, None)
     user_metadata = {
@@ -993,6 +1002,7 @@ def _issue_personal_access_token(
     access['app_metadata'] = {'provider': 'personal_access_token'}
     access['pat_id'] = str(pat_id)
     access['pat_ro'] = bool(read_only)
+    apply_supabase_claims(access, user, KIND_PAT)
     access.set_exp(lifetime=settings.PERSONAL_ACCESS_TOKEN_LIFETIME)
     jti = access['jti']
     row = PersonalAccessToken.objects.create(
@@ -1002,6 +1012,7 @@ def _issue_personal_access_token(
         jti=jti,
         read_only=read_only,
         name=(name or '')[:200],
+        app_id=app_id or None,
     )
     return row, str(access)
 
@@ -1718,6 +1729,7 @@ def _personal_access_token_row(t: PersonalAccessToken, *, include_access_token: 
         'user_id': t.user_id,
         'read_only': t.read_only,
         'name': t.name or '',
+        'app_id': t.app_id,
         'created_at': t.created_at,
         'last_used_at': t.last_used_at,
         'revoked_at': t.revoked_at,
@@ -4789,6 +4801,7 @@ class ShellUIPersonalAccessTokenListCreateView(APIView):
             company,
             read_only=read_only,
             name=name,
+            app_id=serializer.validated_data.get('app_id') or None,
         )
         return Response(
             _personal_access_token_row(row, include_access_token=access_token_str),

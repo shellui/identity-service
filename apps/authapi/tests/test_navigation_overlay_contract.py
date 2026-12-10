@@ -49,8 +49,13 @@ class NavigationOverlayContractTests(SimpleTestCase):
         self.assertNotIn('auth', app['properties']['capabilities']['items']['enum'])
         self.assertEqual(
             set(app['properties']['capabilities']['items']['enum']),
-            {'theme', 'locale', 'ui', 'navigate', 'storage', 'ai'},
+            {'theme', 'locale', 'ui', 'navigate', 'storage', 'ai', 'app-token'},
         )
+        self.assertEqual(
+            app['properties']['appId']['pattern'],
+            '^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$',
+        )
+        self.assertNotIn('appId', required)
         self.assertEqual(self.schema['properties']['installedApps']['maxItems'], 100)
 
     def test_shell_example_validates_and_preserves_shell_fields(self):
@@ -154,3 +159,20 @@ class NavigationOverlayContractTests(SimpleTestCase):
         doc['extra'] = 1
         with self.assertRaises(OverlayValidationError):
             validate_navigation_overlay(doc)
+
+    def test_app_id_and_app_token_round_trip(self):
+        document = json.loads(json.dumps(self.example))
+        document['installedApps'][0]['appId'] = 'acme/notes'
+        document['installedApps'][0]['capabilities'] = ['theme', 'app-token']
+        app = validate_navigation_overlay(document)['installedApps'][0]
+        self.assertEqual(app['appId'], 'acme/notes')
+        self.assertEqual(app['capabilities'], ['theme', 'app-token'])
+        self.assertNotIn('appId', validate_navigation_overlay(self.example)['installedApps'][0])
+
+    def test_app_id_must_be_a_lowercase_catalog_slug(self):
+        for bad in ('Acme/Notes', 'a/b/c', 'app:notes', '', 42, 'a' * 81, 'notes_1'):
+            document = json.loads(json.dumps(self.example))
+            document['installedApps'][0]['appId'] = bad
+            with self.subTest(bad=bad), self.assertRaises(OverlayValidationError) as raised:
+                validate_navigation_overlay(document)
+            self.assertIn('appId', raised.exception.message)

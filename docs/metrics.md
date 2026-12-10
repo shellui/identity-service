@@ -64,7 +64,7 @@ Scheduled job instruments are in [Scheduled jobs](scheduled-jobs.md#opentelemetr
 
 ## Personal access tokens
 
-A PAT is a signed JWT with the same claims as a session token, plus `pat_id` and `pat_ro` (see [JWT and JWKS](jwks.md#claims)). Create one in Shellui admin **Access tokens**, or with `POST /api/v1/personal-access-tokens`. The response shows the `access_token` once. The response does not include `access_global_metrics`. Sending `access_global_metrics: true` returns **400**.
+A PAT is a signed JWT with the same claims as a session token, plus `pat_id` and `pat_ro` (see [JWT and JWKS](jwks.md#claims)). Create one in Shellui admin **Access tokens**, or with `POST /api/v1/personal-access-tokens`. The response shows the `access_token` once. The response does not include `access_global_metrics`. Sending `access_global_metrics: true` returns **400**. Send `app_id` to bind the token to one app: it then works only with that app's backend, see [Use Shellui tokens with Supabase](supabase.md#personal-access-tokens-for-scripts).
 
 | Type | Allowed |
 | --- | --- |

@@ -47,6 +47,7 @@ const sidebars = {
     category('Tokens', [
       doc('jwks', 'JWT and JWKS'),
       doc('metrics', 'Metrics and access tokens'),
+      doc('supabase', 'Supabase'),
     ]),
     category('MCP', [
       doc('mcp-and-agents', 'MCP and agents'),
