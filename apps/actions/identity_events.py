@@ -91,6 +91,19 @@ register_event(
 
 register_event(
     DomainEventType(
+        id='identity.user.linked',
+        label='Account linked to the global identity',
+        description=(
+            'An existing account on this region was linked to a global account with the same email, '
+            'after both sides proved the address. Event log only, no webhook.'
+        ),
+        payload_fields=_USER + (EventFieldDoc('global_subject', 'Subject of the global account', 'a1b2c3'),),
+        webhook=False,
+    )
+)
+
+register_event(
+    DomainEventType(
         id='identity.user.deleted',
         label='User account deleted',
         description='The user account was permanently deleted. Emitted once per company membership before removal.',

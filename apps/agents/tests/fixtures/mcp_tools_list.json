@@ -1472,6 +1472,7 @@
               "identity.user.deleted",
               "identity.user.invitation_revoked",
               "identity.user.invited",
+              "identity.user.linked",
               "identity.user.updated"
             ]
           }

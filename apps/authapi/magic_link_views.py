@@ -697,6 +697,10 @@ class ShellUIMagicLinkVerifyView(APIView):
 
         from apps.federation.session import remember_verified_email
 
+        if row.user_id != user.pk:
+            # The proof must belong to the account that redeemed it, existing accounts included.
+            row.user = user
+            row.save(update_fields=['user'])
         remember_verified_email(user, row.email)
         if browser_redirect:
             from apps.agents.mcp_signin import finish_mcp_signin, is_mcp_signin_redirect

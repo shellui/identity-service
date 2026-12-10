@@ -9,14 +9,15 @@ identity-service records every catalog event and every sign-in in one table, `Ev
 ## What is recorded
 
 - Every [webhook catalog event](actions.md#event-catalog-identity) when it fires: account created or deleted, invitations, SCIM provisioning, group changes, SCIM tokens, magic link requests, and SCIM conflicts
-- Sign-ins, as two log-only event types:
+- Sign-ins and account links, as log-only event types:
 
 | Event type | When |
 | ---------- | ---- |
 | `identity.auth.login.succeeded` | A user signed in with OAuth, SAML, magic link, the Django admin login form, or a Shellui CLI device approval. `identity_session` is `started` when that sign-in also opened the identity browser session, and `ended` when `/oauth/logout` or "Use another account" cleared it. `provider` is the method |
 | `identity.auth.login.failed` | A sign-in was refused. The user is linked when it could be resolved |
+| `identity.user.linked` | An existing regional account was linked to a global account by the provisioning API, after both sides proved the email. `data` has `global_subject` |
 
-Sign-in events cannot trigger webhook rules: anonymous traffic can produce failed sign-ins, and forwarding them would let anyone flood your endpoints.
+Sign-in and link events cannot trigger webhook rules: anonymous traffic can produce failed sign-ins, and forwarding them would let anyone flood your endpoints.
 
 Scheduled job runs are recorded as two staff-only platform events, described in [Platform events (staff only)](#platform-events-staff-only).
 

@@ -24,6 +24,7 @@ from apps.federation.provider import (
     load_authorize_request,
     render_authorize,
 )
+from apps.federation.role import is_global
 from apps.federation.session import clear_cookie, forget_provider_session, read_session, remember_verified_email, set_cookie
 
 User = get_user_model()
@@ -200,7 +201,9 @@ def _password_post(request: HttpRequest, spec: AuthorizeSpec) -> HttpResponse:
         return render_login_page(request, spec, error=copy['failed'])
     if is_mcp_oauth_refused_user(authed):
         return render_staff_refused(request, spec)
-    remember_verified_email(authed, getattr(authed, 'email', '') or email)
+    if is_global():
+        # Only the provider vouches for an address, and a password proves nothing about the mailbox.
+        remember_verified_email(authed, getattr(authed, 'email', '') or email)
     user_logged_in.send(sender=authed.__class__, request=request, user=authed)
     response = HttpResponseRedirect(spec.redirect_uri)
     sid = set_cookie(response, authed)
