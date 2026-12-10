@@ -568,7 +568,19 @@ def _add_member(row: ProvisionedCompany, data: dict) -> Response:
         set_company_access(company, user, enabled=True)
         if role == 'owner':
             company.owners.add(user)
+        if linked is None and not _created:
+            _audit_link(company, user, subject)
     return Response(_member_body(user, subject, _member_role(company, user)), status=200 if already else 201)
+
+
+def _audit_link(company: Company, user, subject: str) -> None:
+    """Record in the event log that an existing account was linked to a global one."""
+    from apps.actions.emit import emit_event_if_rules
+    from apps.actions.identity_payloads import user_event_payload
+
+    payload = user_event_payload(user, source='provisioning')
+    payload['global_subject'] = subject
+    emit_event_if_rules('identity.user.linked', company, payload)
 
 
 def _set_member_role(row: ProvisionedCompany, subject: str, data: dict) -> Response:

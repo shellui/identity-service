@@ -13,6 +13,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.actions.models import EventLog
 from apps.authapi.jwks import generate_rsa_key_pair
 from apps.authapi.models import MagicLinkToken, PersonalAccessToken, RefreshTokenSession
 from apps.companies.access import apply_company_join
@@ -353,16 +354,20 @@ class ProvisioningApiTests(TestCase):
         }
         return self._call('POST', url, body, key=key)
 
+    def _redeemed_link(self, email, user, *, at=None):
+        return MagicLinkToken.objects.create(
+            company=Company.objects.first(),
+            user=user,
+            email=email,
+            token_hash=uuid.uuid4().hex * 2,
+            redirect_to='https://x.example',
+            expires_at=timezone.now(),
+            consumed_at=at or timezone.now(),
+        )
+
     def _prove(self, greg, how):
         if how == 'magic_link':
-            MagicLinkToken.objects.create(
-                company=Company.objects.first(),
-                email=greg.email,
-                token_hash=uuid.uuid4().hex * 2,
-                redirect_to='https://x.example',
-                expires_at=timezone.now(),
-                consumed_at=timezone.now(),
-            )
+            self._redeemed_link(greg.email, greg)
         else:
             remember_verified_email(greg, greg.email)
 
@@ -404,6 +409,53 @@ class ProvisioningApiTests(TestCase):
         self.assertEqual(self._join(url, key='join:unused').status_code, 409)
         self.assertFalse(UpstreamAccount.objects.filter(user=greg).exists())
         self.assertFalse(company.owners.filter(pk=greg.pk).exists())
+
+    def test_a_link_redeemed_by_another_account_on_the_address_is_not_proof(self):
+        company, greg, url = self._existing_member()
+        other = User.objects.create_user(username='other', email=greg.email)
+        self._redeemed_link(greg.email, other)
+        response = self._join(url, key='join:other-account')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error_code'], 'regional_email_not_verified')
+        self.assertFalse(UpstreamAccount.objects.filter(user=greg).exists())
+
+    def test_a_link_left_by_a_deleted_account_is_not_proof_for_a_new_one(self):
+        company, old, url = self._existing_member()
+        self._prove(old, 'magic_link')
+        old.delete()  # the token keeps its address and loses its user
+        self.assertEqual(MagicLinkToken.objects.filter(user__isnull=True).count(), 1)
+        new = User.objects.create_user(username='greg2', email='greg@acme.test')
+        CompanyMembership.objects.create(company=company, user=new, is_enabled=True)
+        response = self._join(url, key='join:new-account')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error_code'], 'regional_email_not_verified')
+        self.assertFalse(UpstreamAccount.objects.filter(user=new).exists())
+        self.assertFalse(company.owners.filter(pk=new.pk).exists())
+
+    def test_a_link_from_before_the_account_existed_is_not_proof(self):
+        company, greg, url = self._existing_member()
+        self._redeemed_link(greg.email, greg, at=greg.date_joined - timedelta(days=1))
+        self.assertEqual(self._join(url, key='join:old-link').status_code, 409)
+
+    def test_linking_is_written_to_the_event_log(self):
+        company, greg, url = self._existing_member()
+        self._prove(greg, 'magic_link')
+        self.assertEqual(self._join(url, key='join:audit').status_code, 200)
+        entry = EventLog.objects.get(event_type='identity.user.linked')
+        self.assertEqual((entry.company_id, entry.user_id), (company.pk, greg.pk))
+        self.assertEqual(entry.data['global_subject'], 'sub-greg')
+        # Promoting an account that is already linked is not a new link.
+        self.assertEqual(self._join(url, key='join:audit2').status_code, 200)
+        self.assertEqual(EventLog.objects.filter(event_type='identity.user.linked').count(), 1)
+
+    def test_adding_an_existing_account_as_staff_needs_proof_too(self):
+        company, greg, url = self._existing_member()
+        CompanyMembership.objects.filter(user=greg).delete()
+        self._prove(greg, 'magic_link')
+        body = {'email': greg.email, 'role': 'staff', 'global_subject': 'sub-greg'}
+        refused = self._call('POST', url, body, key='join:staff-no-flag')
+        self.assertEqual(refused.status_code, 409)
+        self.assertEqual(refused.json()['error_code'], 'email_not_verified')
 
     def test_linked_member_is_upgraded_and_staff_invites_still_conflict(self):
         company, greg, url = self._existing_member()

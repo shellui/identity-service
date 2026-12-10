@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -29,6 +30,10 @@ def remember_provider_session(request, user) -> None:
 def forget_provider_session(request) -> None:
     """Ask middleware to clear the provider cookie. Works for DRF and Django requests."""
     getattr(request, '_request', request).federation_clear_op_session = True
+
+
+# A magic link is redeemed an instant before the account it creates.
+_CREATION_MARGIN = timedelta(minutes=1)
 
 
 def remember_verified_email(user, email: str) -> None:
@@ -63,17 +68,25 @@ def email_is_verified(user) -> bool:
 
 
 def email_is_proven_locally(user) -> bool:
-    """True when this server saw the owner of the user's address prove it.
+    """True when this server saw this account's owner prove the address.
 
     Either a sign-in recorded it (``VerifiedEmail``), or a magic link sent to that address
-    was redeemed, which also covers sign-ins from before ``VerifiedEmail`` was kept here.
+    was redeemed by this very account. The link must belong to the account: a link redeemed
+    by another account on the same address, or by an account since deleted (the token keeps
+    its address and loses its user), proves nothing for this one. A link redeemed while the
+    account was being created is stamped a moment before ``date_joined``, hence the margin.
     """
     if email_is_verified(user):
         return True
     from apps.authapi.models import MagicLinkToken
 
     email = (getattr(user, 'email', '') or '').strip()
-    return bool(email) and MagicLinkToken.objects.filter(email__iexact=email, consumed_at__isnull=False).exists()
+    return bool(email) and MagicLinkToken.objects.filter(
+        user=user,
+        email__iexact=email,
+        consumed_at__isnull=False,
+        consumed_at__gte=user.date_joined - _CREATION_MARGIN,
+    ).exists()
 
 
 def read_session(request):

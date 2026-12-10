@@ -205,9 +205,9 @@ Every call sends `Authorization: Bearer <assertion>`, an RS256 JWT signed with t
 A person may already have a local account on the region with the invited email. Adding them keeps that account and its data, and links it to the global subject (`UpstreamAccount`), as "Connect with Shellui" does. The link is made only when both sides prove the address:
 
 - The global side: the body carries `email_verified: true`. The dashboard sends it only for a signed-in account whose email is verified.
-- The region side: this server saw the owner of the address prove it. That is a recorded verified sign-in (`VerifiedEmail`, written by a redeemed magic link or a provider that verifies emails), or a magic link sent to that address and redeemed. An address a company identity provider asserted, or one an admin typed, proves nothing.
+- The region side: this server saw the owner of the address prove it. That is a recorded verified sign-in (`VerifiedEmail`, written by a redeemed magic link or a provider that verifies emails), or a magic link sent to that address and redeemed by this same account (a link redeemed by another account on the address, or by an account since deleted, does not count; a password sign-in never does). An address a company identity provider asserted, or one an admin typed, proves nothing.
 
-Otherwise the call answers **409** with `error_code` `email_not_verified` (global side) or `regional_email_not_verified` (region side), and nothing is linked. An account already linked to another global subject answers `subject_mismatch`. A person who is already a member is promoted with role `owner` (**200**) and a staff invite answers `member_exists`.
+The link is written to the [event log](event-log.md) as `identity.user.linked`. Otherwise the call answers **409** with `error_code` `email_not_verified` (global side) or `regional_email_not_verified` (region side), and nothing is linked. An account already linked to another global subject answers `subject_mismatch`. A person who is already a member is promoted with role `owner` (**200**) and a staff invite answers `member_exists`. Adding an existing local account as staff carries no `email_verified`, so it answers `email_not_verified`.
 
 Create body:
 

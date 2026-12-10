@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import secrets
+from unittest import mock
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import jwt
@@ -207,6 +208,19 @@ class ShelluiAccountLoginTests(_CryptoMixin, TestCase):
         )
         self.assertEqual(response.status_code, 302, response.content)
         self.assertIn('code=', response['Location'])
+
+    def test_password_sign_in_proves_no_email_on_a_region(self):
+        user = User.objects.create_user('ada', 'ada@acme.test', 'secret-pass')
+        post = lambda: self.client.post(  # noqa: E731
+            '/oauth/authorize?' + urlencode(self._params()),
+            {'email': 'ada@acme.test', 'password': 'secret-pass', 'account_choice': 'password'},
+        )
+        with mock.patch('apps.federation.oidc_login.is_global', return_value=False):
+            self.assertEqual(post().status_code, 302)
+        self.assertFalse(VerifiedEmail.objects.filter(user=user).exists())
+        with mock.patch('apps.federation.oidc_login.is_global', return_value=True):
+            self.assertEqual(post().status_code, 302)
+        self.assertTrue(VerifiedEmail.objects.filter(user=user).exists())
 
     def test_missing_csrf_token_is_rejected(self):
         strict = Client(enforce_csrf_checks=True)

@@ -24,6 +24,7 @@ from apps.authapi.models import MagicLinkToken, UserPreference
 from apps.authapi.tests.pkce_constants import PKCE_BODY, VERIFIER
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthRedirect
+from apps.federation.models import VerifiedEmail
 
 User = get_user_model()
 
@@ -109,6 +110,27 @@ class MagicLinkAuthTests(TestCase):
             format='json',
         )
         self.assertEqual(again.status_code, 400)
+
+    def test_redeeming_a_link_stamps_the_account_that_redeemed_it(self):
+        # The region reads this as proof of the address, so the link must name its account.
+        raw = 'existing-account-token'
+        account = self.user
+        row = MagicLinkToken.objects.create(
+            company=self.company,
+            email='member@example.com',
+            token_hash=hash_magic_link_token(raw),
+            redirect_to=self.redirect_to,
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        response = self.client.post(
+            '/api/v1/magic-link/verify',
+            {'token': raw, 'company_id': self.company.id, 'code_verifier': VERIFIER},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        row.refresh_from_db()
+        self.assertEqual(row.user_id, account.pk)
+        self.assertTrue(VerifiedEmail.objects.filter(user=account).exists())
 
     def test_expired_token_rejected(self):
         raw = 'expired-raw-token'
