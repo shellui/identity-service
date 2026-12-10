@@ -14,11 +14,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.authapi.jwks import generate_rsa_key_pair
-from apps.authapi.models import PersonalAccessToken, RefreshTokenSession
+from apps.authapi.models import MagicLinkToken, PersonalAccessToken, RefreshTokenSession
 from apps.companies.access import apply_company_join
 from apps.companies.models import Company, CompanyMembership, CompanyOAuthRedirect
 from apps.federation.models import CompanyPlan, ProvisionedCompany, UpstreamAccount
 from apps.federation.provisioning import b64_sha256
+from apps.federation.session import remember_verified_email
 from apps.federation.signing import unix_now
 
 User = get_user_model()
@@ -330,6 +331,100 @@ class ProvisioningApiTests(TestCase):
         self.assertIsNotNone(session.revoked_at)
         self.assertIsNotNone(pat.revoked_at)
         self.assertIsNone(other_pat.revoked_at)
+
+    def _existing_member(self, *, role_owner=False):
+        """A region-only account, as a person who signed in here before the dashboard existed."""
+        company_id = int(self._create().json()['id'])
+        company = Company.objects.get(pk=company_id)
+        greg = User.objects.create_user(username='greg', email='greg@acme.test')
+        CompanyMembership.objects.create(company=company, user=greg, is_enabled=True)
+        if role_owner:
+            company.owners.add(greg)
+        return company, greg, f'{BASE}/companies/{company_id}/members'
+
+    def _join(self, url, *, key, **overrides):
+        body = {
+            'email': 'Greg@Acme.test',
+            'name': 'Greg',
+            'role': 'owner',
+            'global_subject': 'sub-greg',
+            'email_verified': True,
+            **overrides,
+        }
+        return self._call('POST', url, body, key=key)
+
+    def _prove(self, greg, how):
+        if how == 'magic_link':
+            MagicLinkToken.objects.create(
+                company=Company.objects.first(),
+                email=greg.email,
+                token_hash=uuid.uuid4().hex * 2,
+                redirect_to='https://x.example',
+                expires_at=timezone.now(),
+                consumed_at=timezone.now(),
+            )
+        else:
+            remember_verified_email(greg, greg.email)
+
+    def _assert_linked_and_upgraded(self, how):
+        company, greg, url = self._existing_member()
+        self._prove(greg, how)
+        response = self._join(url, key=f'join:{how}')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['role'], 'owner')
+        self.assertTrue(UpstreamAccount.objects.filter(user=greg, issuer=GLOBAL, sub='sub-greg').exists())
+        self.assertTrue(company.owners.filter(pk=greg.pk).exists())
+        self.assertEqual(User.objects.filter(email__iexact='greg@acme.test').count(), 1)
+
+    def test_a_redeemed_magic_link_proves_the_region_email(self):
+        self._assert_linked_and_upgraded('magic_link')
+
+    def test_a_recorded_verified_sign_in_proves_the_region_email(self):
+        self._assert_linked_and_upgraded('sign_in_record')
+
+    def test_existing_account_is_not_linked_without_proof_on_both_sides(self):
+        company, greg, url = self._existing_member()
+        unproven = self._join(url, key='join:1')
+        self.assertEqual(unproven.status_code, 409)
+        self.assertEqual(unproven.json()['error_code'], 'regional_email_not_verified')
+        self._prove(greg, 'magic_link')
+        for missing in (False, None):
+            body = {'email': 'greg@acme.test', 'role': 'owner', 'global_subject': 'sub-greg'}
+            if missing is False:
+                body['email_verified'] = False
+            refused = self._call('POST', url, body, key=f'join:{missing}')
+            self.assertEqual(refused.status_code, 409, refused.content)
+            self.assertEqual(refused.json()['error_code'], 'email_not_verified')
+        # A token for another address, or one never redeemed, proves nothing.
+        MagicLinkToken.objects.all().delete()
+        self._prove(greg, 'magic_link')
+        MagicLinkToken.objects.update(email='someone@else.test')
+        self.assertEqual(self._join(url, key='join:other').status_code, 409)
+        MagicLinkToken.objects.update(email=greg.email, consumed_at=None)
+        self.assertEqual(self._join(url, key='join:unused').status_code, 409)
+        self.assertFalse(UpstreamAccount.objects.filter(user=greg).exists())
+        self.assertFalse(company.owners.filter(pk=greg.pk).exists())
+
+    def test_linked_member_is_upgraded_and_staff_invites_still_conflict(self):
+        company, greg, url = self._existing_member()
+        UpstreamAccount.objects.create(user=greg, issuer=GLOBAL, sub='sub-greg', email=greg.email)
+        staff = self._join(url, key='again:staff', role='staff', email_verified=False)
+        self.assertEqual(staff.status_code, 409)
+        self.assertEqual(staff.json()['error_code'], 'member_exists')
+        upgraded = self._join(url, key='again:owner', email_verified=False)
+        self.assertEqual(upgraded.status_code, 200, upgraded.content)
+        self.assertTrue(company.owners.filter(pk=greg.pk).exists())
+        owner_again = self._join(url, key='again:owner2', email_verified=False)
+        self.assertEqual(owner_again.status_code, 200)
+
+    def test_account_linked_to_another_subject_is_never_taken_over(self):
+        company, greg, url = self._existing_member()
+        UpstreamAccount.objects.create(user=greg, issuer=GLOBAL, sub='sub-other', email=greg.email)
+        self._prove(greg, 'magic_link')
+        response = self._join(url, key='join:mismatch')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error_code'], 'subject_mismatch')
+        self.assertFalse(company.owners.filter(pk=greg.pk).exists())
 
     def test_disabled_without_role_or_key(self):
         for settings in ({'SHELLUI_INSTANCE_ROLE': ''}, {'SHELLUI_INSTANCE_ROLE': 'global'}, {'PROVISIONING_PUBLIC_KEY': ''}):

@@ -65,10 +65,11 @@ class StandalonePathTests(TestCase):
         self.assertEqual(self.client.post('/api/v1/federation/provision', {}, format='json').status_code, 404)
         self.assertEqual(self.client.post('/oauth/backchannel-logout', {}).status_code, 404)
 
-    def test_verified_email_and_provider_cookie_stay_off(self):
+    def test_provider_cookie_stays_off_and_verified_email_is_kept_for_linking(self):
         user = User.objects.create_user('ada', 'ada@acme.test', 'pw')
         remember_verified_email(user, 'ada@acme.test')
-        self.assertFalse(VerifiedEmail.objects.exists())
+        # A region keeps it only to decide whether a global account may be linked to this one.
+        self.assertTrue(VerifiedEmail.objects.filter(user=user).exists())
         request = type('Req', (), {})()
         remember_provider_session(request, user)
         self.assertFalse(hasattr(request, 'federation_op_user_id'))

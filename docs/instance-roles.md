@@ -191,7 +191,7 @@ The dashboard (shellui/saas-service) creates and manages regional companies here
 | `GET /api/v1/provisioning/companies?linked=shellui` | `{ "results": [...], "next": url or null }`, 200 per page, ordered by id |
 | `GET /api/v1/provisioning/companies/{id}` | Company with `status`, `limits_version`, `access_mode`, `allowed_email_domains`, and owner subjects |
 | `PATCH /api/v1/provisioning/companies/{id}` | `name`, `status` (`active` or `suspended`), `access_mode`, and `allowed_email_domains`, any combination |
-| `POST /api/v1/provisioning/companies/{id}/members` | Add a member. Body: `email`, `name`, `role` (`owner` or `staff`), `global_subject` |
+| `POST /api/v1/provisioning/companies/{id}/members` | Add a member. Body: `email`, `name`, `role` (`owner` or `staff`), `global_subject`, `email_verified`. See [Linking an existing account](#linking-an-existing-account) |
 | `PATCH /api/v1/provisioning/companies/{id}/members/{global_subject}` | Body: `role` (`owner` or `staff`) |
 | `DELETE /api/v1/provisioning/companies/{id}/members/{global_subject}` | Remove the member. Revokes that company's refresh sessions and personal access tokens |
 | `POST /api/v1/provisioning/companies/{id}/transfer-ownership` | Body: `global_subject` (new owner) and `from_subject` (current owner, who becomes `staff`) |
@@ -199,6 +199,15 @@ The dashboard (shellui/saas-service) creates and manages regional companies here
 | `DELETE /api/v1/provisioning/companies/{id}` | **202**, status `deleting`. Data is kept; nothing is removed by this call |
 
 Every call sends `Authorization: Bearer <assertion>`, an RS256 JWT signed with the pinned key. Required claims: `iss`, `aud`, `sub`, `iat`, `exp` (at most 300 seconds after `iat`), `jti`, `scope` equal to `provisioning`, and a request binding: `htm` (method), `htu` (path with query) and `bh` (base64url SHA-256 of the exact body bytes). A reused `jti` returns **401** `assertion_replayed`. Writes need `Idempotency-Key`; the same key and request return the stored response, and the same key with a different request returns **409** `idempotency_conflict`. Errors are `{ "detail", "error_code" }`.
+
+#### Linking an existing account
+
+A person may already have a local account on the region with the invited email. Adding them keeps that account and its data, and links it to the global subject (`UpstreamAccount`), as "Connect with Shellui" does. The link is made only when both sides prove the address:
+
+- The global side: the body carries `email_verified: true`. The dashboard sends it only for a signed-in account whose email is verified.
+- The region side: this server saw the owner of the address prove it. That is a recorded verified sign-in (`VerifiedEmail`, written by a redeemed magic link or a provider that verifies emails), or a magic link sent to that address and redeemed. An address a company identity provider asserted, or one an admin typed, proves nothing.
+
+Otherwise the call answers **409** with `error_code` `email_not_verified` (global side) or `regional_email_not_verified` (region side), and nothing is linked. An account already linked to another global subject answers `subject_mismatch`. A person who is already a member is promoted with role `owner` (**200**) and a staff invite answers `member_exists`.
 
 Create body:
 

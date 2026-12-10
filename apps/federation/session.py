@@ -32,8 +32,12 @@ def forget_provider_session(request) -> None:
 
 
 def remember_verified_email(user, email: str) -> None:
-    """Record a proved address. No-op unless this process is the provider."""
-    if not is_global() or user is None:
+    """Record an address a sign-in proved (magic link, or a provider that verifies emails).
+
+    The global server reads it as the ``email_verified`` claim. A region reads it when it
+    decides whether a global account may be linked to an existing local one.
+    """
+    if user is None:
         return
     from apps.authapi.oauth_user import normalize_oauth_email
 
@@ -56,6 +60,20 @@ def email_is_verified(user) -> bool:
     if row is None:
         return False
     return row.email == normalize_oauth_email(getattr(user, 'email', '') or '')
+
+
+def email_is_proven_locally(user) -> bool:
+    """True when this server saw the owner of the user's address prove it.
+
+    Either a sign-in recorded it (``VerifiedEmail``), or a magic link sent to that address
+    was redeemed, which also covers sign-ins from before ``VerifiedEmail`` was kept here.
+    """
+    if email_is_verified(user):
+        return True
+    from apps.authapi.models import MagicLinkToken
+
+    email = (getattr(user, 'email', '') or '').strip()
+    return bool(email) and MagicLinkToken.objects.filter(email__iexact=email, consumed_at__isnull=False).exists()
 
 
 def read_session(request):
