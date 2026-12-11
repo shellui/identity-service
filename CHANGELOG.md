@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.19.0] - 2026-12-11
+
+### ✨ Feature
+
+- Silent company invitations for provisioning. `POST /api/v1/provisioning/companies/{id}/invitations` stores a pending `CompanyInvitation` for an email without sending mail or emitting `identity.user.invited`. The next sign-in with that verified email accepts it and enables access on an invite-only company. `DELETE /api/v1/provisioning/companies/{id}/invitations/{email}` removes pending rows for that email and never disables an enabled member. `role` is `member` or `staff`, and `owner` and `admin` are refused. An optional `expires_at` or `ttl_seconds` sets the expiry (at most 366 days), and a new row expires after 7 days when neither is sent. Both routes use the same RS256 provisioning assertion, replay check and `Idempotency-Key` as the other provisioning writes. See [Silent invitations](docs/instance-roles.md#silent-invitations).
+- `PROVISIONING_INVITATION_COMPANY_IDS` lists company ids (comma-separated, default empty) that may receive silent invitations without a `ProvisionedCompany` row. On role `global`, a non-empty list with `PROVISIONING_PUBLIC_KEY` and `PROVISIONING_ISSUER` turns on only the two invitation routes, for example for the dashboard company. Every other provisioning route stays `404` on global. Migration `companies.0037` adds a nullable `expires_at` to `CompanyInvitation`. An empty `expires_at` does not expire, so invitations sent from Shellui admin are unchanged.
+- A pending invitation past its `expires_at` is no longer accepted at sign-in.
+
 ## [0.18.1] - 2026-12-10
 
 ### 🛠 Improvements
