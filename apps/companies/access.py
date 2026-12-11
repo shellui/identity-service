@@ -185,6 +185,15 @@ def set_company_access(company: Company, user, *, enabled: bool) -> CompanyMembe
     return membership
 
 
+def invitation_is_open(invitation: CompanyInvitation, *, now=None) -> bool:
+    """Pending, and not past ``expires_at``. An empty ``expires_at`` does not expire."""
+    if invitation.status != CompanyInvitation.STATUS_PENDING:
+        return False
+    if invitation.expires_at is None:
+        return True
+    return invitation.expires_at > (now or timezone.now())
+
+
 def latest_invitation(company: Company, email: str | None) -> CompanyInvitation | None:
     address = (email or '').strip().lower()
     if not address or not getattr(company, 'pk', None):
@@ -238,9 +247,10 @@ def apply_company_join(company: Company, user, email: str | None = None) -> Join
     Access is per company (CompanyMembership.is_enabled), so disabling one company does not
     affect other companies the same user belongs to.
 
-    A pending invitation is accepted only when ``email`` is passed explicitly: callers pass it
-    when the sign-in method proved the user owns that address. The stored ``user.email`` is not
-    enough to claim an invitation, but a revoked invitation for it still blocks sign-in.
+    A pending invitation is accepted only when ``email`` is passed explicitly and the invitation
+    has not passed ``expires_at`` (an empty ``expires_at`` does not expire). Callers pass
+    ``email`` when the sign-in method proved the address. The stored ``user.email`` is not enough
+    to claim an invitation, but a revoked invitation for it still blocks sign-in.
     """
     address = (email or getattr(user, 'email', '') or '').strip()
     membership = get_membership(company, user)
@@ -252,7 +262,7 @@ def apply_company_join(company: Company, user, email: str | None = None) -> Join
     if invitation is not None:
         if invitation.status == CompanyInvitation.STATUS_REVOKED:
             return invitation_revoked_decision()
-        if invitation.status == CompanyInvitation.STATUS_PENDING and email:
+        if invitation_is_open(invitation) and email:
             accept_invitation(invitation, user)
             return JoinDecision(allowed=True, newly_joined=membership is None)
 

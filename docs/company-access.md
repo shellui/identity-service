@@ -52,7 +52,7 @@ The email holds no sign-in credential, only the app link. It goes through email-
 
 ### Accept an invitation
 
-The first sign-in to the company with the invited email accepts the invitation and enables access, in every access mode. It also approves a pending access request. The email must be proven: magic link, SAML, or an OAuth provider that reports it as verified.
+The first sign-in to the company with the invited email accepts the invitation and enables access, in every access mode. It also approves a pending access request. The email must be proven: magic link, SAML, or an OAuth provider that reports it as verified. A pending invitation with `expires_at` in the past is not accepted. An empty `expires_at` does not expire. Invitations sent from Shellui admin have an empty `expires_at`.
 
 The account is created at that moment if needed, which emits `identity.user.created` with the real sign-in `source`. A user with no other company gets the invitation `language` as their UI language.
 
@@ -65,6 +65,10 @@ The account is created at that moment if needed, which emits `identity.user.crea
 | `DELETE` | `/api/v1/invitations/{id}` | Removes a revoked invitation, and older revoked ones for that email. **409** `invitation_not_revoked` otherwise |
 
 A revoked invitation blocks sign-in. While the latest invitation for an email is revoked and nobody with that email has access, sign-in to the company fails with `invitation_revoked`, in every access mode. Magic link requests get the usual generic reply but no email, and OAuth and SAML stop before creating an account. A new invitation, or deleting the revoked one, lifts the block.
+
+### Pre-authorize from the dashboard
+
+saas-service can store a pending invitation on an invite-only company without a second email. `POST /api/v1/provisioning/companies/{id}/invitations` writes the row and sends nothing. The next sign-in with that verified email accepts it. `DELETE /api/v1/provisioning/companies/{id}/invitations/{email}` removes the pending row and does not disable someone who already has access. On identity-global, set `PROVISIONING_INVITATION_COMPANY_IDS` to the company ids that may receive these invitations. See [Silent invitations](instance-roles.md#silent-invitations).
 
 ## Error codes
 

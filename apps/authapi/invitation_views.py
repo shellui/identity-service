@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 from apps.authapi.openapi_admin import ADMIN_API_ERRORS, mcp_extend_schema_kwargs
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from apps.actions.email_client import TEMPLATE_INVITED, EmailUnavailable, RecipientSuppressed
 from apps.actions.user_hooks import emit_user_invitation_revoked, emit_user_invited
+from apps.companies.access import invitation_is_open
 from apps.companies.models import CompanyInvitation, CompanyMembership
 from apps.companies.redirect_allowlist import validate_redirect_to_for_company
 
@@ -60,8 +61,8 @@ def _invitation_payload(invitation: CompanyInvitation) -> dict:
 
 def _open_invitations(company):
     """
-    Pending invitations, plus revoked ones that still block sign-in: the latest invitation for
-    the email, with no enabled member using that email.
+    Pending invitations that have not expired, plus revoked ones that still block sign-in:
+    the latest invitation for the email, with no enabled member using that email.
     """
     latest_id = (
         CompanyInvitation.objects.filter(company=company, email=OuterRef('email'))
@@ -73,11 +74,17 @@ def _open_invitations(company):
         is_enabled=True,
         user__email__iexact=OuterRef('email'),
     )
+    now = timezone.now()
     return (
         CompanyInvitation.objects.filter(
             company=company,
             status__in=[CompanyInvitation.STATUS_PENDING, CompanyInvitation.STATUS_REVOKED],
             id=Subquery(latest_id),
+        )
+        .filter(
+            Q(status=CompanyInvitation.STATUS_REVOKED)
+            | Q(expires_at__isnull=True)
+            | Q(expires_at__gt=now)
         )
         .exclude(Exists(enabled_member))
         .select_related('invited_by')
@@ -161,14 +168,25 @@ class ShellUIAdminInvitationView(APIView):
             {'error': 'An invitation is already pending for this email.', 'error_code': ALREADY_INVITED},
             status=status.HTTP_409_CONFLICT,
         )
-        if CompanyInvitation.objects.filter(
-            company=company,
-            email=email,
-            status=CompanyInvitation.STATUS_PENDING,
-        ).exists():
+        pending = (
+            CompanyInvitation.objects.filter(
+                company=company,
+                email=email,
+                status=CompanyInvitation.STATUS_PENDING,
+            )
+            .order_by('-id')
+            .first()
+        )
+        if pending is not None and invitation_is_open(pending):
             return already_invited
         try:
             with transaction.atomic():
+                CompanyInvitation.objects.filter(
+                    company=company,
+                    email=email,
+                    status=CompanyInvitation.STATUS_PENDING,
+                    expires_at__lte=timezone.now(),
+                ).delete()
                 invitation = CompanyInvitation.objects.create(
                     company=company,
                     email=email,

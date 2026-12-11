@@ -626,6 +626,28 @@ PROVISIONING_AUDIENCE = (os.getenv('PROVISIONING_AUDIENCE', '') or '').strip()
 # Origins added to the redirect allowlist of every provisioned company (the regional admin).
 PROVISIONING_DEFAULT_REDIRECTS = parse_origin_list(os.getenv('PROVISIONING_DEFAULT_REDIRECTS', ''))
 
+
+def _parse_invitation_company_ids(raw: str) -> frozenset[int]:
+    """Comma-separated company ids. Empty means no extra companies accept silent invitations."""
+    ids: set[int] = set()
+    for part in (raw or '').split(','):
+        item = part.strip()
+        if not item:
+            continue
+        if not item.isascii() or not item.isdigit():
+            raise ImproperlyConfigured(
+                'PROVISIONING_INVITATION_COMPANY_IDS must be a comma-separated list of company ids.'
+            )
+        ids.add(int(item))
+    return frozenset(ids)
+
+
+# Companies that accept silent invitations without a ProvisionedCompany row (the global
+# dashboard company, for example). Empty leaves that path off.
+PROVISIONING_INVITATION_COMPANY_IDS = _parse_invitation_company_ids(
+    os.getenv('PROVISIONING_INVITATION_COMPANY_IDS', '') or ''
+)
+
 # OAuth token delivery after login: ``code`` (one-time exchange, default) or ``fragment`` (legacy).
 _oauth_delivery = _env_str('OAUTH_TOKEN_DELIVERY', 'code').lower()
 if _oauth_delivery not in {'code', 'fragment'}:

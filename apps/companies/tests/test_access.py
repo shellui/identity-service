@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from apps.companies.access import (
     ERROR_ACCESS_DENIED,
@@ -12,7 +15,7 @@ from apps.companies.access import (
     notify_user_access_enabled,
     set_company_access,
 )
-from apps.companies.models import Company
+from apps.companies.models import Company, CompanyInvitation
 
 User = get_user_model()
 
@@ -108,6 +111,33 @@ class CompanyJoinTests(TestCase):
         # Disabling company A must not affect company B.
         self.assertFalse(is_company_access_enabled(self.company, user))
         self.assertTrue(user.is_active)
+
+    def test_expired_invitation_stays_pending_on_invite_only_company(self):
+        self.company.access_mode = Company.ACCESS_INVITE
+        self.company.save()
+        invitation = CompanyInvitation.objects.create(
+            company=self.company,
+            email='u8@example.com',
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        user = User.objects.create_user(username='u8', email='u8@example.com', password='x')
+        decision = apply_company_join(self.company, user, email=user.email)
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.error_code, ERROR_ACCESS_PENDING)
+        self.assertFalse(is_company_access_enabled(self.company, user))
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, CompanyInvitation.STATUS_PENDING)
+
+    def test_open_invitation_enables_verified_email_on_invite_only_company(self):
+        self.company.access_mode = Company.ACCESS_INVITE
+        self.company.save()
+        CompanyInvitation.objects.create(company=self.company, email='u9@example.com')
+        user = User.objects.create_user(username='u9', email='u9@example.com', password='x')
+        decision = apply_company_join(self.company, user, email=None)
+        self.assertEqual(decision.error_code, ERROR_ACCESS_PENDING)
+        verified = apply_company_join(self.company, user, email=user.email)
+        self.assertTrue(verified.allowed)
+        self.assertTrue(is_company_access_enabled(self.company, user))
 
     def test_notify_user_when_enabled(self):
         user = User.objects.create_user(username='u7', email='u7@example.com', password='x')
