@@ -6,6 +6,8 @@ from apps.federation.provider import TokenView, UserInfoView
 from apps.agents.provisioning_views import ProvisioningGlobalAgentRevokeView
 from apps.federation.provisioning import (
     ProvisioningCompaniesView,
+    ProvisioningCompanyInvitationView,
+    ProvisioningCompanyInvitationsView,
     ProvisioningCompanyMembersView,
     ProvisioningCompanyMemberView,
     ProvisioningCompanyView,
@@ -26,6 +28,16 @@ urlpatterns = [
 provisioning_urlpatterns = [
     path('companies', ProvisioningCompaniesView.as_view(), name='federation-provisioning-companies'),
     path('companies/<int:company_id>', ProvisioningCompanyView.as_view(), name='federation-provisioning-company'),
+    path(
+        'companies/<int:company_id>/invitations',
+        ProvisioningCompanyInvitationsView.as_view(),
+        name='federation-provisioning-invitations',
+    ),
+    path(
+        'companies/<int:company_id>/invitations/<str:email>',
+        ProvisioningCompanyInvitationView.as_view(),
+        name='federation-provisioning-invitation',
+    ),
     path(
         'companies/<int:company_id>/members',
         ProvisioningCompanyMembersView.as_view(),

@@ -9,17 +9,18 @@ import jwt
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.actions.models import EventLog
+from apps.actions.models import ActionOutbox, ActionRule, EventLog
 from apps.authapi.jwks import generate_rsa_key_pair
 from apps.authapi.models import MagicLinkToken, PersonalAccessToken, RefreshTokenSession
-from apps.companies.access import apply_company_join
-from apps.companies.models import Company, CompanyMembership, CompanyOAuthRedirect
+from apps.companies.access import apply_company_join, is_company_access_enabled
+from apps.companies.models import Company, CompanyInvitation, CompanyMembership, CompanyOAuthRedirect
 from apps.federation.models import CompanyPlan, ProvisionedCompany, UpstreamAccount
-from apps.federation.provisioning import b64_sha256
+from apps.federation.provisioning import DEFAULT_INVITATION_TTL, b64_sha256
 from apps.federation.session import remember_verified_email
 from apps.federation.signing import unix_now
 
@@ -491,5 +492,245 @@ class ProvisioningApiTests(TestCase):
                     ('PATCH', f'{BASE}/companies/1/members/sub-2'),
                     ('DELETE', f'{BASE}/companies/1/members/sub-2'),
                     ('POST', f'{BASE}/companies/1/transfer-ownership'),
+                    ('POST', f'{BASE}/companies/1/invitations'),
+                    ('DELETE', f'{BASE}/companies/1/invitations/ada@acme.test'),
                 ):
                     self.assertEqual(self._call(method, path, {} if method != 'GET' else None).status_code, 404)
+
+    def _invite_company(self):
+        created = self._call(
+            'POST',
+            f'{BASE}/companies',
+            self._create_body(access_mode='invite', global_company_id='g-invite'),
+            key='create:invite-co',
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        company = Company.objects.get(pk=int(created.json()['id']))
+        ActionRule.objects.create(
+            company=company,
+            name='invited',
+            event_type='identity.user.invited',
+            action_kind=ActionRule.ACTION_WEBHOOK,
+            enabled=True,
+            config={'url': 'https://hooks.example/h', 'secret': 'whsec_test'},
+        )
+        return company
+
+    def _provision_invite(self, company, body=None, *, key='invite:bea'):
+        payload = {'email': 'Bea@Acme.test'}
+        if body:
+            payload.update(body)
+        return self._call('POST', f'{BASE}/companies/{company.pk}/invitations', payload, key=key)
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_silent_invitation_sends_no_email_and_enables_verified_join(self):
+        company = self._invite_company()
+        before = timezone.now()
+        created = self._provision_invite(company)
+        self.assertEqual(created.status_code, 201, created.content)
+        body = created.json()
+        self.assertEqual(body['email'], 'bea@acme.test')
+        self.assertEqual(body['role'], 'member')
+        self.assertEqual(body['status'], 'pending')
+        invitation = CompanyInvitation.objects.get(pk=body['id'])
+        self.assertEqual(invitation.company, company)
+        self.assertIsNone(invitation.invited_by)
+        self.assertEqual(invitation.status, CompanyInvitation.STATUS_PENDING)
+        self.assertGreaterEqual(invitation.expires_at, before + DEFAULT_INVITATION_TTL - timedelta(seconds=5))
+        self.assertLessEqual(invitation.expires_at, timezone.now() + DEFAULT_INVITATION_TTL)
+        self.assertFalse(company.owners.filter(email__iexact='bea@acme.test').exists())
+        self.assertFalse(User.objects.filter(email__iexact='bea@acme.test').exists())
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(EventLog.objects.filter(event_type='identity.user.invited').exists())
+        self.assertFalse(ActionOutbox.objects.filter(event_type='identity.user.invited').exists())
+
+        replay = self._provision_invite(company)
+        self.assertEqual(replay.status_code, 201)
+        self.assertEqual(replay.json(), body)
+        self.assertEqual(CompanyInvitation.objects.count(), 1)
+
+        user = User.objects.create_user(username='bea', email='bea@acme.test')
+        unverified = apply_company_join(company, user, email=None)
+        self.assertFalse(unverified.allowed)
+        self.assertEqual(unverified.error_code, 'access_pending')
+        self.assertFalse(is_company_access_enabled(company, user))
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, CompanyInvitation.STATUS_PENDING)
+
+        verified = apply_company_join(company, user, email='Bea@Acme.test')
+        self.assertTrue(verified.allowed)
+        self.assertTrue(is_company_access_enabled(company, user))
+        self.assertFalse(company.owners.filter(pk=user.pk).exists())
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, CompanyInvitation.STATUS_ACCEPTED)
+        self.assertEqual(invitation.accepted_user, user)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('awaiting access', mail.outbox[0].subject)
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_withdraw_removes_pending_invite_and_leaves_enabled_members(self):
+        company = self._invite_company()
+        created = self._provision_invite(company)
+        self.assertEqual(created.status_code, 201, created.content)
+        path = f'{BASE}/companies/{company.pk}/invitations/Bea@Acme.test'
+        withdrawn = self._call('DELETE', path, key='withdraw:bea')
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.content)
+        self.assertEqual(withdrawn.json(), {'email': 'bea@acme.test', 'status': 'withdrawn', 'removed': 1})
+        self.assertFalse(CompanyInvitation.objects.filter(email='bea@acme.test').exists())
+        again = self._call('DELETE', path.lower(), key='withdraw:bea-2')
+        self.assertEqual(again.status_code, 200, again.content)
+        self.assertEqual(again.json()['removed'], 0)
+        same_key = self._call('DELETE', path, key='withdraw:bea')
+        self.assertEqual(same_key.status_code, 200)
+        self.assertEqual(same_key.json()['removed'], 1)
+
+        user = User.objects.create_user(username='bea', email='bea@acme.test')
+        decision = apply_company_join(company, user, email='bea@acme.test')
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.error_code, 'access_pending')
+        self.assertFalse(is_company_access_enabled(company, user))
+
+        kept = User.objects.create_user(username='cy', email='cy@acme.test')
+        CompanyMembership.objects.create(company=company, user=kept, is_enabled=True)
+        CompanyInvitation.objects.create(company=company, email='cy@acme.test')
+        accepted = CompanyInvitation.objects.create(
+            company=company,
+            email='ada@acme.test',
+            status=CompanyInvitation.STATUS_ACCEPTED,
+        )
+        revoked = CompanyInvitation.objects.create(
+            company=company,
+            email='revoked@acme.test',
+            status=CompanyInvitation.STATUS_REVOKED,
+        )
+        other = Company.objects.create(name='Other', slug='other-invite', access_mode=Company.ACCESS_INVITE)
+        elsewhere = CompanyInvitation.objects.create(company=other, email='cy@acme.test')
+        removed_member = self._call(
+            'DELETE',
+            f'{BASE}/companies/{company.pk}/invitations/cy@acme.test',
+            key='withdraw:cy',
+        )
+        self.assertEqual(removed_member.status_code, 200, removed_member.content)
+        self.assertEqual(removed_member.json()['removed'], 1)
+        self.assertTrue(CompanyMembership.objects.filter(company=company, user=kept, is_enabled=True).exists())
+        self.assertTrue(apply_company_join(company, kept, email='cy@acme.test').allowed)
+        self.assertFalse(company.owners.filter(pk=kept.pk).exists())
+        accepted.refresh_from_db()
+        revoked.refresh_from_db()
+        elsewhere.refresh_from_db()
+        self.assertEqual(accepted.status, CompanyInvitation.STATUS_ACCEPTED)
+        self.assertEqual(revoked.status, CompanyInvitation.STATUS_REVOKED)
+        self.assertEqual(elsewhere.status, CompanyInvitation.STATUS_PENDING)
+        revoked_user = User.objects.create_user(username='rev', email='revoked@acme.test')
+        revoked_decision = apply_company_join(company, revoked_user, email='revoked@acme.test')
+        self.assertEqual(revoked_decision.error_code, 'invitation_revoked')
+        self.assertFalse(is_company_access_enabled(company, revoked_user))
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_enabled_member_and_refresh_are_idempotent_successes(self):
+        company = self._invite_company()
+        member = User.objects.create_user(username='bea', email='bea@acme.test')
+        CompanyMembership.objects.create(company=company, user=member, is_enabled=True)
+        active = self._provision_invite(company, key='invite:active')
+        self.assertEqual(active.status_code, 200, active.content)
+        self.assertEqual(active.json(), {'email': 'bea@acme.test', 'role': 'member', 'status': 'active'})
+        self.assertFalse(CompanyInvitation.objects.filter(email='bea@acme.test').exists())
+        self.assertEqual(mail.outbox, [])
+
+        CompanyMembership.objects.filter(user=member).update(is_enabled=False)
+        first = self._provision_invite(company, {'ttl_seconds': 3600}, key='invite:ttl')
+        self.assertEqual(first.status_code, 201, first.content)
+        stored = first.json()['expires_at']
+        untouched = self._provision_invite(company, key='invite:same-window')
+        self.assertEqual(untouched.status_code, 200, untouched.content)
+        self.assertEqual(untouched.json()['expires_at'], stored)
+        self.assertEqual(CompanyInvitation.objects.filter(email='bea@acme.test').count(), 1)
+        later = (timezone.now() + timedelta(days=3)).replace(microsecond=0)
+        refreshed = self._provision_invite(
+            company,
+            {'expires_at': later.isoformat()},
+            key='invite:refresh',
+        )
+        self.assertEqual(refreshed.status_code, 200, refreshed.content)
+        self.assertEqual(refreshed.json()['status'], 'pending')
+        self.assertEqual(refreshed.json()['role'], 'member')
+        invitation = CompanyInvitation.objects.get(email='bea@acme.test')
+        self.assertEqual(invitation.expires_at, later)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(EventLog.objects.filter(event_type='identity.user.invited').exists())
+
+        staff = self._provision_invite(company, {'role': 'staff'}, key='invite:staff')
+        self.assertEqual(staff.status_code, 200, staff.content)
+        self.assertEqual(staff.json()['role'], 'member')
+        self.assertFalse(company.owners.filter(pk=member.pk).exists())
+
+        CompanyInvitation.objects.filter(pk=invitation.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        renewed = self._provision_invite(company, key='invite:renew')
+        self.assertEqual(renewed.status_code, 200, renewed.content)
+        invitation.refresh_from_db()
+        self.assertGreater(invitation.expires_at, timezone.now() + DEFAULT_INVITATION_TTL - timedelta(minutes=1))
+        blocked = apply_company_join(company, member, email=None)
+        self.assertEqual(blocked.error_code, 'access_pending')
+        invitation.expires_at = timezone.now() - timedelta(seconds=1)
+        invitation.save(update_fields=['expires_at'])
+        expired = apply_company_join(company, member, email='bea@acme.test')
+        self.assertEqual(expired.error_code, 'access_pending')
+        self.assertFalse(is_company_access_enabled(company, member))
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, CompanyInvitation.STATUS_PENDING)
+
+    def test_invitation_auth_role_and_idempotency_errors(self):
+        company = self._invite_company()
+        url = f'{BASE}/companies/{company.pk}/invitations'
+        missing_key = self._call('POST', url, {'email': 'bea@acme.test'}, key=None)
+        self.assertEqual(missing_key.status_code, 400)
+        self.assertEqual(missing_key.json()['error_code'], 'idempotency_key_required')
+        self.assertFalse(CompanyInvitation.objects.exists())
+
+        created = self._provision_invite(company, {'role': 'member'})
+        self.assertEqual(created.status_code, 201, created.content)
+        conflict = self._provision_invite(company, {'role': 'staff'}, key='invite:bea')
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.json()['error_code'], 'idempotency_conflict')
+        self.assertEqual(CompanyInvitation.objects.count(), 1)
+
+        for role in ('owner', 'admin', 'Owner'):
+            refused = self._provision_invite(company, {'email': 'new@acme.test', 'role': role}, key=f'bad:{role}')
+            self.assertEqual(refused.status_code, 400, role)
+            self.assertEqual(refused.json()['error_code'], 'invalid_request')
+        self.assertFalse(CompanyInvitation.objects.filter(email='new@acme.test').exists())
+        self.assertFalse(company.owners.exclude(email__iexact='ada@acme.test').exists())
+
+        both = self._provision_invite(
+            company,
+            {'email': 'new@acme.test', 'expires_at': '2026-12-18T00:00:00+00:00', 'ttl_seconds': 60},
+            key='bad:both',
+        )
+        self.assertEqual(both.status_code, 400)
+        past = self._provision_invite(
+            company,
+            {'email': 'new@acme.test', 'expires_at': '2020-01-01T00:00:00+00:00'},
+            key='bad:past',
+        )
+        self.assertEqual(past.status_code, 400)
+        naive = self._provision_invite(
+            company,
+            {'email': 'new@acme.test', 'expires_at': '2026-12-18T00:00:00'},
+            key='bad:naive',
+        )
+        self.assertEqual(naive.status_code, 400)
+        self.assertFalse(CompanyInvitation.objects.filter(email='new@acme.test').exists())
+
+        raw = json.dumps({'email': 'bea@acme.test'}, separators=(',', ':')).encode()
+        token = self._token('POST', url, raw)
+        first = self._call('POST', url, {'email': 'bea@acme.test'}, key='replay:1', token=token)
+        self.assertEqual(first.status_code, 200, first.content)
+        replayed = self._call('POST', url, {'email': 'bea@acme.test'}, key='replay:2', token=token)
+        self.assertEqual(replayed.status_code, 401)
+        self.assertEqual(replayed.json()['error_code'], 'assertion_replayed')
+
+        delete_url = f'{url}/bea@acme.test'
+        self.assertEqual(self._call('DELETE', delete_url, key=None).status_code, 400)
+        self.assertEqual(self._call('POST', f'{BASE}/companies/999/invitations', {'email': 'a@b.co'}, key='missing').status_code, 404)
+        self.assertEqual(self._call('DELETE', f'{BASE}/companies/999/invitations/a@b.co', key='missing-del').status_code, 404)
+        self.assertTrue(CompanyInvitation.objects.filter(email='bea@acme.test', status='pending').exists())

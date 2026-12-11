@@ -407,8 +407,9 @@ class CompanyInvitation(models.Model):
     """
     Email invitation to a company. No user account exists until the invitee signs in.
 
-    The latest invitation per (company, email) decides sign-in: pending is accepted on the first
-    sign-in with that verified email, revoked blocks sign-in until a new invitation is sent.
+    The latest invitation per (company, email) decides sign-in: a pending invitation that has
+    not passed ``expires_at`` is accepted on the first sign-in with that verified email. An empty
+    ``expires_at`` does not expire. A revoked invitation blocks sign-in until a new one is sent.
     """
 
     STATUS_PENDING = 'pending'
@@ -453,6 +454,14 @@ class CompanyInvitation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            'When set, a pending invitation is not accepted after this moment. '
+            'Empty means the invitation does not expire.'
+        ),
+    )
 
     class Meta:
         ordering = ['-created_at', '-id']
