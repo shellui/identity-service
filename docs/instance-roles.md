@@ -174,12 +174,13 @@ The global access token is not checked against global session revocation. It liv
 
 ### Provisioning API
 
-The dashboard (shellui/saas-service) creates and manages regional companies here. Nothing else calls this API. It answers **404** unless the role is `region` and `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER` and `GLOBAL_ISSUER_URL` are set.
+The dashboard (shellui/saas-service) creates and manages regional companies here. Nothing else calls this API. It answers **404** unless the role is `region` and `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER` and `GLOBAL_ISSUER_URL` are set. Role `global` is the exception for silent invitations only: those two routes answer when `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER`, and `PROVISIONING_INVITATION_COMPANY_IDS` are set. Every other provisioning route stays **404** on global.
 
 | Variable | Purpose |
 | --- | --- |
 | `PROVISIONING_PUBLIC_KEY` | Dashboard provisioning public key, PEM (literal `
 ` accepted). `manage.py setup` on saas-service prints it |
+| `PROVISIONING_INVITATION_COMPANY_IDS` | Comma-separated company ids, default empty. Silent invitations accept a company in this list even when it has no `ProvisionedCompany` row. On identity-global, set this to the dashboard company (`1` on `https://id.shellui.com`) |
 | `PROVISIONING_KEY_ID` | Optional. When set, the assertion `kid` must match (saas-service `PROVISIONING_KEY_ID`, default `dashboard-1`) |
 | `PROVISIONING_ISSUER` | Must equal saas-service `PROVISIONING_ASSERTION_ISSUER` |
 | `PROVISIONING_AUDIENCE` | Optional. Defaults to the host of `JWT_ISSUER`, for example `id.eu.shellui.com` |
@@ -228,7 +229,9 @@ Create body:
 
 #### Silent invitations
 
-Use these routes when saas-service has already emailed a project invite and the regional company is invite-only (the global dashboard company, for example). They store a `CompanyInvitation` so the next sign-in with that verified email can join. They do not send mail, and they do not emit `identity.user.invited`.
+Use these routes when saas-service has already emailed a project invite and the company is invite-only (the global dashboard company, for example). They store a `CompanyInvitation` so the next sign-in with that verified email can join. They do not send mail, and they do not emit `identity.user.invited`.
+
+The company must be a `ProvisionedCompany`, or its id must be in `PROVISIONING_INVITATION_COMPANY_IDS`. Any other id is **404** `not_found`. The allowlist does not open `/members` or the other provisioning routes. On role `global`, only these two routes are served, and only when that list is non-empty. The assertion, replay check, and `Idempotency-Key` are the same as on a region.
 
 `POST /api/v1/provisioning/companies/{id}/invitations` body:
 

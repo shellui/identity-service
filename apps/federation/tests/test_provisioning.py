@@ -734,3 +734,103 @@ class ProvisioningApiTests(TestCase):
         self.assertEqual(self._call('POST', f'{BASE}/companies/999/invitations', {'email': 'a@b.co'}, key='missing').status_code, 404)
         self.assertEqual(self._call('DELETE', f'{BASE}/companies/999/invitations/a@b.co', key='missing-del').status_code, 404)
         self.assertTrue(CompanyInvitation.objects.filter(email='bea@acme.test', status='pending').exists())
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_global_allowlist_invites_a_company_that_is_not_provisioned(self):
+        company = Company.objects.create(
+            name='Dashboard',
+            slug='global-dashboard',
+            access_mode=Company.ACCESS_INVITE,
+        )
+        other = Company.objects.create(name='Other', slug='not-listed', access_mode=Company.ACCESS_INVITE)
+        self.assertFalse(ProvisionedCompany.objects.filter(company=company).exists())
+        with override_settings(
+            SHELLUI_INSTANCE_ROLE='global',
+            GLOBAL_ISSUER_URL='',
+            PROVISIONING_INVITATION_COMPANY_IDS=frozenset({company.pk}),
+        ):
+            url = f'{BASE}/companies/{company.pk}/invitations'
+            bare = self.client.post(url, data=b'{}', content_type='application/json')
+            self.assertEqual(bare.status_code, 401)
+            self.assertEqual(bare.json()['error_code'], 'invalid_assertion')
+            missing_key = self._call('POST', url, {'email': 'bea@dash.test'}, key=None)
+            self.assertEqual(missing_key.status_code, 400)
+            self.assertEqual(missing_key.json()['error_code'], 'idempotency_key_required')
+
+            created = self._call('POST', url, {'email': 'Bea@Dash.test'}, key='global:bea')
+            self.assertEqual(created.status_code, 201, created.content)
+            self.assertEqual(created.json()['email'], 'bea@dash.test')
+            self.assertEqual(created.json()['status'], 'pending')
+            self.assertEqual(len(mail.outbox), 0)
+            self.assertFalse(EventLog.objects.filter(event_type='identity.user.invited').exists())
+            invitation = CompanyInvitation.objects.get(company=company, email='bea@dash.test')
+            self.assertEqual(invitation.status, CompanyInvitation.STATUS_PENDING)
+
+            user = User.objects.create_user(username='bea', email='bea@dash.test')
+            decision = apply_company_join(company, user, email='bea@dash.test')
+            self.assertTrue(decision.allowed)
+            self.assertTrue(is_company_access_enabled(company, user))
+            invitation.refresh_from_db()
+            self.assertEqual(invitation.status, CompanyInvitation.STATUS_ACCEPTED)
+
+            waiting = self._call('POST', url, {'email': 'cy@dash.test'}, key='global:cy')
+            self.assertEqual(waiting.status_code, 201, waiting.content)
+            withdrawn = self._call('DELETE', f'{url}/cy@dash.test', key='global:withdraw-cy')
+            self.assertEqual(withdrawn.status_code, 200, withdrawn.content)
+            self.assertEqual(withdrawn.json()['removed'], 1)
+            cy = User.objects.create_user(username='cy', email='cy@dash.test')
+            blocked = apply_company_join(company, cy, email='cy@dash.test')
+            self.assertEqual(blocked.error_code, 'access_pending')
+            self.assertFalse(is_company_access_enabled(company, cy))
+            self.assertTrue(is_company_access_enabled(company, user))
+
+            refused = self._call(
+                'POST',
+                f'{BASE}/companies/{other.pk}/invitations',
+                {'email': 'no@dash.test'},
+                key='global:other',
+            )
+            self.assertEqual(refused.status_code, 404)
+            self.assertEqual(refused.json()['error_code'], 'not_found')
+            self.assertFalse(CompanyInvitation.objects.filter(company=other).exists())
+
+            members = self._call(
+                'POST',
+                f'{BASE}/companies/{company.pk}/members',
+                {'email': 'bea@dash.test', 'role': 'staff', 'global_subject': 'sub-bea'},
+                key='global:member',
+            )
+            self.assertEqual(members.status_code, 404)
+            listed = self._call('GET', f'{BASE}/companies?linked=shellui', key=None)
+            self.assertEqual(listed.status_code, 404)
+
+    def test_invitation_allowlist_does_not_open_other_provisioning_routes(self):
+        listed = Company.objects.create(name='Listed', slug='listed-co', access_mode=Company.ACCESS_INVITE)
+        hidden = Company.objects.create(name='Hidden', slug='hidden-co', access_mode=Company.ACCESS_INVITE)
+        with override_settings(PROVISIONING_INVITATION_COMPANY_IDS=frozenset({listed.pk})):
+            created = self._call(
+                'POST',
+                f'{BASE}/companies/{listed.pk}/invitations',
+                {'email': 'bea@listed.test'},
+                key='listed:invite',
+            )
+            self.assertEqual(created.status_code, 201, created.content)
+            self.assertFalse(ProvisionedCompany.objects.filter(company=listed).exists())
+            members = self._call(
+                'POST',
+                f'{BASE}/companies/{listed.pk}/members',
+                {'email': 'bea@listed.test', 'role': 'staff', 'global_subject': 'sub-bea'},
+                key='listed:member',
+            )
+            self.assertEqual(members.status_code, 404)
+            self.assertEqual(members.json()['error_code'], 'not_found')
+            self.assertFalse(CompanyMembership.objects.filter(company=listed).exists())
+            refused = self._call(
+                'POST',
+                f'{BASE}/companies/{hidden.pk}/invitations',
+                {'email': 'bea@hidden.test'},
+                key='hidden:invite',
+            )
+            self.assertEqual(refused.status_code, 404)
+            self.assertEqual(refused.json()['error_code'], 'not_found')
+            self.assertFalse(CompanyInvitation.objects.filter(company=hidden).exists())

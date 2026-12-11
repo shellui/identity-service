@@ -68,7 +68,7 @@ A revoked invitation blocks sign-in. While the latest invitation for an email is
 
 ### Pre-authorize from the dashboard
 
-saas-service can store a pending invitation on an invite-only company without a second email. `POST /api/v1/provisioning/companies/{id}/invitations` writes the row and sends nothing. The next sign-in with that verified email accepts it. `DELETE /api/v1/provisioning/companies/{id}/invitations/{email}` removes the pending row and does not disable someone who already has access. See [Silent invitations](instance-roles.md#silent-invitations).
+saas-service can store a pending invitation on an invite-only company without a second email. `POST /api/v1/provisioning/companies/{id}/invitations` writes the row and sends nothing. The next sign-in with that verified email accepts it. `DELETE /api/v1/provisioning/companies/{id}/invitations/{email}` removes the pending row and does not disable someone who already has access. On identity-global, set `PROVISIONING_INVITATION_COMPANY_IDS` to the company ids that may receive these invitations. See [Silent invitations](instance-roles.md#silent-invitations).
 
 ## Error codes
 

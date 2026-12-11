@@ -4,6 +4,9 @@ Every call carries a short-lived RS256 assertion signed with the dashboard's pro
 pinned on this deployment. The assertion is bound to the HTTP method, the path with query, and a
 SHA-256 of the raw body. Writes need an ``Idempotency-Key``. Served only when the role is region
 and a provisioning key is configured; otherwise every route answers 404.
+
+Silent company invitations are the exception. Role ``global`` serves those two routes when
+``PROVISIONING_INVITATION_COMPANY_IDS`` lists the company.
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ from apps.federation.models import (
     ProvisioningReceipt,
     UpstreamAccount,
 )
-from apps.federation.role import is_region
+from apps.federation.role import is_global, is_region
 from apps.federation.session import email_is_proven_locally
 from apps.federation.signing import CLOCK_SKEW
 from apps.federation.users import create_unprivileged_user
@@ -85,6 +88,24 @@ def provisioning_enabled() -> bool:
         and getattr(settings, 'PROVISIONING_ISSUER', '')
         and provisioning_audience()
         and (getattr(settings, 'GLOBAL_ISSUER_URL', '') or '').strip()
+    )
+
+
+def invitation_company_ids() -> frozenset[int]:
+    raw = getattr(settings, 'PROVISIONING_INVITATION_COMPANY_IDS', ()) or ()
+    return frozenset(raw)
+
+
+def invitation_provisioning_enabled() -> bool:
+    """Region provisioning, or global when an invitation allowlist is configured."""
+    if provisioning_enabled():
+        return True
+    return bool(
+        is_global()
+        and invitation_company_ids()
+        and getattr(settings, 'PROVISIONING_PUBLIC_KEY', '')
+        and getattr(settings, 'PROVISIONING_ISSUER', '')
+        and provisioning_audience()
     )
 
 
@@ -158,8 +179,11 @@ class _ProvisioningView(FederationView):
     permission_classes = [AllowAny]
     parser_classes = [JSONParser]
 
+    def _enabled(self) -> bool:
+        return provisioning_enabled()
+
     def _run(self, request, work, *, write: bool):
-        if not provisioning_enabled():
+        if not self._enabled():
             return Response(status=404)
         try:
             verify_assertion(request)
@@ -255,19 +279,25 @@ class ProvisioningCompanyView(_ProvisioningView):
 
 
 class ProvisioningCompanyInvitationsView(_ProvisioningView):
+    def _enabled(self) -> bool:
+        return invitation_provisioning_enabled()
+
     def post(self, request, company_id: int):
         return self._run(
             request,
-            lambda: _provision_invitation(_provisioned(company_id), self._body(request)),
+            lambda: _provision_invitation(_invitation_company(company_id), self._body(request)),
             write=True,
         )
 
 
 class ProvisioningCompanyInvitationView(_ProvisioningView):
+    def _enabled(self) -> bool:
+        return invitation_provisioning_enabled()
+
     def delete(self, request, company_id: int, email: str):
         return self._run(
             request,
-            lambda: _withdraw_invitation(_provisioned(company_id), email),
+            lambda: _withdraw_invitation(_invitation_company(company_id), email),
             write=True,
         )
 
@@ -339,6 +369,18 @@ def _provisioned(company_id: int) -> ProvisionedCompany:
     if row is None:
         raise ProvisioningError(404, 'not_found', 'Company not found.')
     return row
+
+
+def _invitation_company(company_id: int) -> Company:
+    """A provisioned company, or one listed in ``PROVISIONING_INVITATION_COMPANY_IDS``."""
+    row = ProvisionedCompany.objects.select_related('company').filter(company_id=company_id).first()
+    if row is not None:
+        return row.company
+    if company_id in invitation_company_ids():
+        company = Company.objects.filter(pk=company_id).first()
+        if company is not None:
+            return company
+    raise ProvisioningError(404, 'not_found', 'Company not found.')
 
 
 def _summary(row: ProvisionedCompany) -> dict:
@@ -806,7 +848,7 @@ def _enabled_member(company: Company, email: str) -> bool:
     ).exists()
 
 
-def _provision_invitation(row: ProvisionedCompany, data: dict) -> Response:
+def _provision_invitation(company: Company, data: dict) -> Response:
     """Store a pending invitation and send nothing. The dashboard already emailed the person."""
     if not data or set(data) - _INVITATION_KEYS:
         raise ProvisioningError(
@@ -818,7 +860,6 @@ def _provision_invitation(row: ProvisionedCompany, data: dict) -> Response:
     _invitation_role(data)
     now = timezone.now()
     explicit = _explicit_expiry(data, now)
-    company = row.company
     with transaction.atomic():
         locked = Company.objects.select_for_update().filter(pk=company.pk).first()
         if locked is None:
@@ -855,12 +896,12 @@ def _provision_invitation(row: ProvisionedCompany, data: dict) -> Response:
     return Response(_invitation_body(invitation), status=201)
 
 
-def _withdraw_invitation(row: ProvisionedCompany, email: str) -> Response:
+def _withdraw_invitation(company: Company, email: str) -> Response:
     """Delete pending invitations for this email. Enabled members stay enabled."""
     address = _invitation_email(email)
     with transaction.atomic():
         pending = CompanyInvitation.objects.filter(
-            company=row.company,
+            company=company,
             email=address,
             status=CompanyInvitation.STATUS_PENDING,
         )
