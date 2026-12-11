@@ -1,10 +1,12 @@
 import re
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.actions.models import ActionOutbox, ActionRule
@@ -143,6 +145,21 @@ class InvitationCreateTests(InvitationTestCase):
         response = self._invite()
         self.assertEqual(response.status_code, 201, response.data)
         self.assertFalse(is_company_access_enabled(self.company, user))
+
+    def test_expired_pending_invitation_can_be_replaced(self):
+        first = self._invite()
+        invitation_id = first.data['invitation']['id']
+        CompanyInvitation.objects.filter(pk=invitation_id).update(
+            expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        response = self._invite()
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotEqual(response.data['invitation']['id'], invitation_id)
+        self.assertFalse(CompanyInvitation.objects.filter(pk=invitation_id).exists())
+        self.assertEqual(
+            CompanyInvitation.objects.filter(status=CompanyInvitation.STATUS_PENDING).count(),
+            1,
+        )
 
     def test_already_invited_conflict(self):
         self.assertEqual(self._invite().status_code, 201)
@@ -333,6 +350,15 @@ class InvitationListAndRevokeTests(InvitationTestCase):
         self.assertEqual(rows['revoked@acme.com']['status'], 'revoked')
         self.assertEqual(rows['again@acme.com']['id'], again.pk)
         self.assertEqual(rows['again@acme.com']['status'], 'pending')
+
+    def test_list_hides_expired_pending_invitation(self):
+        expired = CompanyInvitation.objects.create(
+            company=self.company,
+            email='expired@acme.com',
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        self.assertEqual(self._list().data['results'], [])
+        self.assertTrue(CompanyInvitation.objects.filter(pk=expired.pk).exists())
 
     def test_list_hides_emails_that_already_have_access(self):
         CompanyInvitation.objects.create(company=self.company, email='ada@acme.com')

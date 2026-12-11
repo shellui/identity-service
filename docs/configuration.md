@@ -258,11 +258,12 @@ Leave `SHELLUI_INSTANCE_ROLE` unset for a standalone deployment. `global` turns 
 | `GLOBAL_AGENT_JWKS` | empty | Pinned JWKS JSON for `GLOBAL_AGENT_ISSUER_URL`. Empty uses `GLOBAL_JWKS` and does not raise. Keys are not fetched. User token exchange ignores it |
 | `GLOBAL_AGENT_LEGACY_ISSUER_URL` | empty | Previous agent issuer, saas-service, until cutover. Empty adds no second issuer and does not fall back to `GLOBAL_ISSUER_URL` |
 | `GLOBAL_AGENT_LEGACY_JWKS` | empty | Pinned JWKS JSON for `GLOBAL_AGENT_LEGACY_ISSUER_URL`. Empty adds no keys and does not raise. It does not fall back to `GLOBAL_JWKS` |
-| `PROVISIONING_PUBLIC_KEY` | empty | Dashboard provisioning public key (PEM), region role. Empty turns the provisioning API off |
+| `PROVISIONING_PUBLIC_KEY` | empty | Dashboard provisioning public key (PEM), region role. Empty turns the provisioning API off. On role `global`, this key plus `PROVISIONING_ISSUER` and a non-empty `PROVISIONING_INVITATION_COMPANY_IDS` turns on only the silent invitation routes |
 | `PROVISIONING_KEY_ID` | empty | Expected assertion `kid` when set |
 | `PROVISIONING_ISSUER` | empty | Expected assertion `iss` (the dashboard) |
 | `PROVISIONING_AUDIENCE` | host of `JWT_ISSUER` | Expected assertion `aud` |
 | `PROVISIONING_DEFAULT_REDIRECTS` | empty | Origins added to each provisioned company's redirect allowlist |
+| `PROVISIONING_INVITATION_COMPANY_IDS` | empty | Comma-separated company ids. Silent invitations accept these companies when they have no `ProvisionedCompany` row. Empty leaves that path off. On role `global`, a non-empty list with `PROVISIONING_PUBLIC_KEY` and `PROVISIONING_ISSUER` turns on only `POST` and `DELETE` `/api/v1/provisioning/companies/{id}/invitations` |
 | `STORAGE_SERVICE_URL` | empty | Public storage-service origin (MCP `list_services`). Unset: skipped with a warning for deletion |
 | `STORAGE_SERVICE_INTERNAL_URL` | empty | storage-service origin for company-deletion HTTP. Unset uses `STORAGE_SERVICE_URL`. See [Company deletion](company-deletion.md) |
 | `HOSTING_SERVICE_URL` | empty | Public hosting-service origin (MCP `list_services`) |

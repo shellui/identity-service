@@ -174,12 +174,13 @@ The global access token is not checked against global session revocation. It liv
 
 ### Provisioning API
 
-The dashboard (shellui/saas-service) creates and manages regional companies here. Nothing else calls this API. It answers **404** unless the role is `region` and `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER` and `GLOBAL_ISSUER_URL` are set.
+The dashboard (shellui/saas-service) creates and manages regional companies here. Nothing else calls this API. It answers **404** unless the role is `region` and `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER` and `GLOBAL_ISSUER_URL` are set. Role `global` is the exception for silent invitations only: those two routes answer when `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER`, and `PROVISIONING_INVITATION_COMPANY_IDS` are set. Every other provisioning route stays **404** on global.
 
 | Variable | Purpose |
 | --- | --- |
 | `PROVISIONING_PUBLIC_KEY` | Dashboard provisioning public key, PEM (literal `
 ` accepted). `manage.py setup` on saas-service prints it |
+| `PROVISIONING_INVITATION_COMPANY_IDS` | Comma-separated company ids, default empty. Silent invitations accept a company in this list even when it has no `ProvisionedCompany` row. On identity-global, set this to the dashboard company (`1` on `https://id.shellui.com`) |
 | `PROVISIONING_KEY_ID` | Optional. When set, the assertion `kid` must match (saas-service `PROVISIONING_KEY_ID`, default `dashboard-1`) |
 | `PROVISIONING_ISSUER` | Must equal saas-service `PROVISIONING_ASSERTION_ISSUER` |
 | `PROVISIONING_AUDIENCE` | Optional. Defaults to the host of `JWT_ISSUER`, for example `id.eu.shellui.com` |
@@ -191,6 +192,8 @@ The dashboard (shellui/saas-service) creates and manages regional companies here
 | `GET /api/v1/provisioning/companies?linked=shellui` | `{ "results": [...], "next": url or null }`, 200 per page, ordered by id |
 | `GET /api/v1/provisioning/companies/{id}` | Company with `status`, `limits_version`, `access_mode`, `allowed_email_domains`, and owner subjects |
 | `PATCH /api/v1/provisioning/companies/{id}` | `name`, `status` (`active` or `suspended`), `access_mode`, and `allowed_email_domains`, any combination |
+| `POST /api/v1/provisioning/companies/{id}/invitations` | Silent invitation. No email is sent. See [Silent invitations](#silent-invitations) |
+| `DELETE /api/v1/provisioning/companies/{id}/invitations/{email}` | Delete pending invitations for that email. Does not disable a member |
 | `POST /api/v1/provisioning/companies/{id}/members` | Add a member. Body: `email`, `name`, `role` (`owner` or `staff`), `global_subject`, `email_verified`. See [Linking an existing account](#linking-an-existing-account) |
 | `PATCH /api/v1/provisioning/companies/{id}/members/{global_subject}` | Body: `role` (`owner` or `staff`) |
 | `DELETE /api/v1/provisioning/companies/{id}/members/{global_subject}` | Remove the member. Revokes that company's refresh sessions and personal access tokens |
@@ -223,6 +226,58 @@ Create body:
 ```
 
 `access_mode` is `public`, `domain`, or `invite`. `allowed_email_domains` is a list of lowercase domains with no `@`. Domain mode needs at least one domain on create and on any later change that leaves the company in domain mode. Sign-in and join already use these fields: a domain company accepts a proved address on that list, and refuses the others.
+
+#### Silent invitations
+
+Use these routes when saas-service has already emailed a project invite and the company is invite-only (the global dashboard company, for example). They store a `CompanyInvitation` so the next sign-in with that verified email can join. They do not send mail, and they do not emit `identity.user.invited`.
+
+The company must be a `ProvisionedCompany`, or its id must be in `PROVISIONING_INVITATION_COMPANY_IDS`. Any other id is **404** `not_found`. The allowlist does not open `/members` or the other provisioning routes. On role `global`, only these two routes are served, and only when that list is non-empty. The assertion, replay check, and `Idempotency-Key` are the same as on a region.
+
+`POST /api/v1/provisioning/companies/{id}/invitations` body:
+
+```json
+{
+  "email": "ada@acme.com",
+  "role": "member",
+  "expires_at": "2026-12-18T12:00:00+00:00"
+}
+```
+
+`email` is required. It is stored lowercase. `role` is optional and must be `member` or `staff`. Both mean a non-owner member. `owner` and `admin` are refused (**400** `invalid_request`). Omit `role` to get `member`. Send `expires_at` (ISO-8601, with a timezone, in the future, at most 366 days out) or `ttl_seconds` (a positive integer, same cap), not both. Omit both and a new row expires 7 days after the call.
+
+**201** when the pending row is new. **200** when a pending row for that email already exists. A repeat call with `expires_at` or `ttl_seconds` sets that expiry. A repeat call that omits both leaves an unexpired row unchanged, and sets a new 7 day expiry when the stored `expires_at` is already past. An invitation created in Shellui admin has an empty `expires_at` and does not expire. This route adds an expiry only when the body includes `expires_at` or `ttl_seconds`.
+
+```json
+{
+  "id": 15,
+  "email": "ada@acme.com",
+  "role": "member",
+  "status": "pending",
+  "expires_at": "2026-12-18T12:00:00+00:00"
+}
+```
+
+`invited_by` stays empty: there is no regional account behind the call. If someone with that email is already an enabled member, the response is **200** and no invitation is stored:
+
+```json
+{
+  "email": "ada@acme.com",
+  "role": "member",
+  "status": "active"
+}
+```
+
+`DELETE /api/v1/provisioning/companies/{id}/invitations/{email}` deletes pending rows for that company and email. The email is one path segment, stored lowercase (`Ada@Acme.com` and `ada@acme.com` are the same row). Accepted and revoked rows stay. An enabled membership stays enabled. The same call with nothing pending is still **200**:
+
+```json
+{
+  "email": "ada@acme.com",
+  "status": "withdrawn",
+  "removed": 1
+}
+```
+
+`removed` is `0` when no pending row was deleted. Writes still need `Idempotency-Key`. A pending invitation past `expires_at` is not accepted at sign-in. After the pending row is gone, invite-only sign-in returns `access_pending` unless a newer rule applies (a revoked row still returns `invitation_revoked`).
 
 The owner is linked by the global subject (`GLOBAL_ISSUER_URL` and `owner.subject`). Without a link, an existing user with the same email is linked, and otherwise a new user is created. `owner.email_verified` must be the boolean `true` (**403** `email_not_verified` otherwise). An existing `is_staff` or `is_superuser` account is refused (**409** `user_is_staff`). This API never sets those flags.
 

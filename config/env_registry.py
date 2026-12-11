@@ -240,6 +240,11 @@ OPTIONAL = (
     Var('PROVISIONING_ISSUER', ''),
     Var('PROVISIONING_AUDIENCE', ''),
     Var('PROVISIONING_DEFAULT_REDIRECTS', ''),
+    Var(
+        'PROVISIONING_INVITATION_COMPANY_IDS',
+        '',
+        'Comma-separated company ids for silent invitations without a ProvisionedCompany row. Empty leaves that path off. On role global, a non-empty list with PROVISIONING_PUBLIC_KEY turns on only the invitation routes',
+    ),
     Var('STORAGE_SERVICE_URL', '', 'Company deletion and MCP (public browser origin)'),
     Var('STORAGE_SERVICE_INTERNAL_URL', '', 'Server-to-server storage-service origin (defaults to STORAGE_SERVICE_URL)'),
     Var('HOSTING_SERVICE_URL', ''),

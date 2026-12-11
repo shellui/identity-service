@@ -4,6 +4,9 @@ Every call carries a short-lived RS256 assertion signed with the dashboard's pro
 pinned on this deployment. The assertion is bound to the HTTP method, the path with query, and a
 SHA-256 of the raw body. Writes need an ``Idempotency-Key``. Served only when the role is region
 and a provisioning key is configured; otherwise every route answers 404.
+
+Silent company invitations are the exception. Role ``global`` serves those two routes when
+``PROVISIONING_INVITATION_COMPANY_IDS`` lists the company.
 """
 
 from __future__ import annotations
@@ -13,12 +16,14 @@ import hashlib
 import json
 import logging
 import re
+from datetime import datetime, timedelta
 
 import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.text import slugify
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -26,8 +31,13 @@ from rest_framework.response import Response
 
 from apps.authapi.magic_link import is_staff_account
 from apps.authapi.oauth_user import normalize_oauth_email
-from apps.companies.access import accessible_companies, normalize_allowed_domains, set_company_access
-from apps.companies.models import Company, CompanyMembership, CompanyOAuthRedirect
+from apps.companies.access import (
+    accessible_companies,
+    invitation_is_open,
+    normalize_allowed_domains,
+    set_company_access,
+)
+from apps.companies.models import Company, CompanyInvitation, CompanyMembership, CompanyOAuthRedirect
 from apps.federation.http import FederationView
 from apps.federation.models import (
     AssertionUse,
@@ -36,7 +46,7 @@ from apps.federation.models import (
     ProvisioningReceipt,
     UpstreamAccount,
 )
-from apps.federation.role import is_region
+from apps.federation.role import is_global, is_region
 from apps.federation.session import email_is_proven_locally
 from apps.federation.signing import CLOCK_SKEW
 from apps.federation.users import create_unprivileged_user
@@ -51,6 +61,12 @@ _KEY_RE = re.compile(r'^[A-Za-z0-9._:-]{1,200}$')
 _ACCESS_MODES = {Company.ACCESS_PUBLIC, Company.ACCESS_DOMAIN, Company.ACCESS_INVITE}
 _PATCH_KEYS = {'name', 'status', 'access_mode', 'allowed_email_domains'}
 _MEMBER_ROLES = {'owner', 'staff'}
+# Company invitations grant membership only. ``staff`` is the non-owner name used on member writes.
+_INVITATION_ROLES = {'member', 'staff'}
+_INVITATION_KEYS = {'email', 'role', 'expires_at', 'ttl_seconds'}
+# Matches the dashboard project invitation window (saas-service ``INVITATION_DAYS``).
+DEFAULT_INVITATION_TTL = timedelta(days=7)
+MAX_INVITATION_TTL = timedelta(days=366)
 
 
 class ProvisioningError(Exception):
@@ -72,6 +88,24 @@ def provisioning_enabled() -> bool:
         and getattr(settings, 'PROVISIONING_ISSUER', '')
         and provisioning_audience()
         and (getattr(settings, 'GLOBAL_ISSUER_URL', '') or '').strip()
+    )
+
+
+def invitation_company_ids() -> frozenset[int]:
+    raw = getattr(settings, 'PROVISIONING_INVITATION_COMPANY_IDS', ()) or ()
+    return frozenset(raw)
+
+
+def invitation_provisioning_enabled() -> bool:
+    """Region provisioning, or global when an invitation allowlist is configured."""
+    if provisioning_enabled():
+        return True
+    return bool(
+        is_global()
+        and invitation_company_ids()
+        and getattr(settings, 'PROVISIONING_PUBLIC_KEY', '')
+        and getattr(settings, 'PROVISIONING_ISSUER', '')
+        and provisioning_audience()
     )
 
 
@@ -145,8 +179,11 @@ class _ProvisioningView(FederationView):
     permission_classes = [AllowAny]
     parser_classes = [JSONParser]
 
+    def _enabled(self) -> bool:
+        return provisioning_enabled()
+
     def _run(self, request, work, *, write: bool):
-        if not provisioning_enabled():
+        if not self._enabled():
             return Response(status=404)
         try:
             verify_assertion(request)
@@ -241,6 +278,30 @@ class ProvisioningCompanyView(_ProvisioningView):
         return self._run(request, lambda: _schedule_deletion(_provisioned(company_id)), write=True)
 
 
+class ProvisioningCompanyInvitationsView(_ProvisioningView):
+    def _enabled(self) -> bool:
+        return invitation_provisioning_enabled()
+
+    def post(self, request, company_id: int):
+        return self._run(
+            request,
+            lambda: _provision_invitation(_invitation_company(company_id), self._body(request)),
+            write=True,
+        )
+
+
+class ProvisioningCompanyInvitationView(_ProvisioningView):
+    def _enabled(self) -> bool:
+        return invitation_provisioning_enabled()
+
+    def delete(self, request, company_id: int, email: str):
+        return self._run(
+            request,
+            lambda: _withdraw_invitation(_invitation_company(company_id), email),
+            write=True,
+        )
+
+
 class ProvisioningCompanyMembersView(_ProvisioningView):
     def post(self, request, company_id: int):
         return self._run(
@@ -308,6 +369,18 @@ def _provisioned(company_id: int) -> ProvisionedCompany:
     if row is None:
         raise ProvisioningError(404, 'not_found', 'Company not found.')
     return row
+
+
+def _invitation_company(company_id: int) -> Company:
+    """A provisioned company, or one listed in ``PROVISIONING_INVITATION_COMPANY_IDS``."""
+    row = ProvisionedCompany.objects.select_related('company').filter(company_id=company_id).first()
+    if row is not None:
+        return row.company
+    if company_id in invitation_company_ids():
+        company = Company.objects.filter(pk=company_id).first()
+        if company is not None:
+            return company
+    raise ProvisioningError(404, 'not_found', 'Company not found.')
 
 
 def _summary(row: ProvisionedCompany) -> dict:
@@ -697,3 +770,141 @@ def clean_limits(value) -> dict:
         else:
             raise ProvisioningError(400, 'invalid_request', 'Limit values must be strings, integers, booleans or null.')
     return cleaned
+
+
+def _invitation_email(value: str) -> str:
+    email = value.strip().lower()
+    if (
+        not email
+        or len(email) > 254
+        or email.count('@') != 1
+        or email.startswith('@')
+        or email.endswith('@')
+        or any(ch.isspace() for ch in email)
+        or any(ch in email for ch in '/?#%')
+    ):
+        raise ProvisioningError(400, 'invalid_request', 'email is invalid.')
+    return email
+
+
+def _invitation_role(data: dict) -> None:
+    """Reject owner and admin. Invitations never grant those roles."""
+    if 'role' not in data:
+        return
+    role = data.get('role')
+    if not isinstance(role, str) or role.strip().lower() not in _INVITATION_ROLES:
+        raise ProvisioningError(400, 'invalid_request', 'role must be member or staff.')
+
+
+def _explicit_expiry(data: dict, now: datetime) -> datetime | None:
+    """``expires_at`` or ``ttl_seconds`` from the body. ``None`` when both are omitted."""
+    has_at = 'expires_at' in data
+    has_ttl = 'ttl_seconds' in data
+    if has_at and has_ttl:
+        raise ProvisioningError(400, 'invalid_request', 'Send expires_at or ttl_seconds, not both.')
+    if has_ttl:
+        ttl = data.get('ttl_seconds')
+        if isinstance(ttl, bool) or not isinstance(ttl, int) or ttl < 1:
+            raise ProvisioningError(400, 'invalid_request', 'ttl_seconds must be a positive integer.')
+        if ttl > int(MAX_INVITATION_TTL.total_seconds()):
+            raise ProvisioningError(400, 'invalid_request', 'ttl_seconds is too long.')
+        return now + timedelta(seconds=ttl)
+    if not has_at:
+        return None
+    raw = data.get('expires_at')
+    if not isinstance(raw, str) or not raw.strip():
+        raise ProvisioningError(400, 'invalid_request', 'expires_at must be an ISO-8601 datetime.')
+    parsed = parse_datetime(raw.strip())
+    if parsed is None:
+        raise ProvisioningError(400, 'invalid_request', 'expires_at must be an ISO-8601 datetime.')
+    if timezone.is_naive(parsed):
+        raise ProvisioningError(400, 'invalid_request', 'expires_at must include a timezone.')
+    if parsed <= now:
+        raise ProvisioningError(400, 'invalid_request', 'expires_at must be in the future.')
+    if parsed > now + MAX_INVITATION_TTL:
+        raise ProvisioningError(400, 'invalid_request', 'expires_at is too far in the future.')
+    return parsed
+
+
+def _invitation_body(invitation: CompanyInvitation) -> dict:
+    return {
+        'id': invitation.pk,
+        'email': invitation.email,
+        'role': 'member',
+        'status': invitation.status,
+        'expires_at': invitation.expires_at.isoformat() if invitation.expires_at else None,
+    }
+
+
+def _active_member_body(email: str) -> dict:
+    return {'email': email, 'role': 'member', 'status': 'active'}
+
+
+def _enabled_member(company: Company, email: str) -> bool:
+    return CompanyMembership.objects.filter(
+        company=company,
+        is_enabled=True,
+        user__email__iexact=email,
+    ).exists()
+
+
+def _provision_invitation(company: Company, data: dict) -> Response:
+    """Store a pending invitation and send nothing. The dashboard already emailed the person."""
+    if not data or set(data) - _INVITATION_KEYS:
+        raise ProvisioningError(
+            400,
+            'invalid_request',
+            'Only email, role, expires_at, and ttl_seconds are accepted.',
+        )
+    email = _invitation_email(_string(data, 'email', max_length=254))
+    _invitation_role(data)
+    now = timezone.now()
+    explicit = _explicit_expiry(data, now)
+    with transaction.atomic():
+        locked = Company.objects.select_for_update().filter(pk=company.pk).first()
+        if locked is None:
+            raise ProvisioningError(404, 'not_found', 'Company not found.')
+        if _enabled_member(locked, email):
+            return Response(_active_member_body(email), status=200)
+        pending = (
+            CompanyInvitation.objects.select_for_update()
+            .filter(company=locked, email=email, status=CompanyInvitation.STATUS_PENDING)
+            .first()
+        )
+        if pending is not None:
+            expiry = explicit
+            if expiry is None and pending.expires_at is not None and not invitation_is_open(pending, now=now):
+                expiry = now + DEFAULT_INVITATION_TTL
+            if expiry is not None and pending.expires_at != expiry:
+                pending.expires_at = expiry
+                pending.save(update_fields=['expires_at'])
+            return Response(_invitation_body(pending), status=200)
+        try:
+            with transaction.atomic():
+                invitation = CompanyInvitation.objects.create(
+                    company=locked,
+                    email=email,
+                    expires_at=explicit or (now + DEFAULT_INVITATION_TTL),
+                )
+        except IntegrityError:
+            invitation = CompanyInvitation.objects.get(
+                company=locked,
+                email=email,
+                status=CompanyInvitation.STATUS_PENDING,
+            )
+            return Response(_invitation_body(invitation), status=200)
+    return Response(_invitation_body(invitation), status=201)
+
+
+def _withdraw_invitation(company: Company, email: str) -> Response:
+    """Delete pending invitations for this email. Enabled members stay enabled."""
+    address = _invitation_email(email)
+    with transaction.atomic():
+        pending = CompanyInvitation.objects.filter(
+            company=company,
+            email=address,
+            status=CompanyInvitation.STATUS_PENDING,
+        )
+        removed = pending.count()
+        pending.delete()
+    return Response({'email': address, 'status': 'withdrawn', 'removed': removed})
