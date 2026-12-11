@@ -834,3 +834,31 @@ class ProvisioningApiTests(TestCase):
             self.assertEqual(refused.status_code, 404)
             self.assertEqual(refused.json()['error_code'], 'not_found')
             self.assertFalse(CompanyInvitation.objects.filter(company=hidden).exists())
+
+    def test_htu_keeps_at_and_plus_literal(self):
+        company_id = int(self._create(access_mode='invite', global_company_id='g-path').json()['id'])
+        email = 'ada+tag@acme.test'
+        collection = f'{BASE}/companies/{company_id}/invitations'
+        path = f'{collection}/{email}'
+        created = self._call('POST', collection, {'email': email}, key='path:plus')
+        self.assertEqual(created.status_code, 201, created.content)
+
+        encoded = f'{BASE}/companies/{company_id}/invitations/ada%2Btag%40acme.test'
+        token = self._token('DELETE', encoded, b'')
+        encoded_call = self.client.generic(
+            'DELETE',
+            encoded,
+            b'',
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}',
+            HTTP_IDEMPOTENCY_KEY='path:encoded',
+        )
+        self.assertEqual(encoded_call.status_code, 401, encoded_call.content)
+        self.assertEqual(encoded_call.json()['error_code'], 'invalid_assertion')
+        self.assertTrue(
+            CompanyInvitation.objects.filter(company_id=company_id, email=email, status='pending').exists()
+        )
+
+        withdrawn = self._call('DELETE', path, key='path:literal')
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.content)
+        self.assertEqual(withdrawn.json()['removed'], 1)

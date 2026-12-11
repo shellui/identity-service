@@ -176,6 +176,8 @@ The global access token is not checked against global session revocation. It liv
 
 The dashboard (shellui/saas-service) creates and manages regional companies here. Nothing else calls this API. It answers **404** unless the role is `region` and `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER` and `GLOBAL_ISSUER_URL` are set. Role `global` is the exception for silent invitations only: those two routes answer when `PROVISIONING_PUBLIC_KEY`, `PROVISIONING_ISSUER`, and `PROVISIONING_INVITATION_COMPANY_IDS` are set. Every other provisioning route stays **404** on global.
 
+Leave `PROVISIONING_AUDIENCE` empty so it follows this process's `JWT_ISSUER` host. Identity-global is `id.shellui.com`. A region is its own host, for example `id.eu.shellui.com`. Do not point identity-global at a regional audience. An assertion signed for one host is rejected on the other.
+
 | Variable | Purpose |
 | --- | --- |
 | `PROVISIONING_PUBLIC_KEY` | Dashboard provisioning public key, PEM (literal `
@@ -202,6 +204,8 @@ The dashboard (shellui/saas-service) creates and manages regional companies here
 | `DELETE /api/v1/provisioning/companies/{id}` | **202**, status `deleting`. Data is kept; nothing is removed by this call |
 
 Every call sends `Authorization: Bearer <assertion>`, an RS256 JWT signed with the pinned key. Required claims: `iss`, `aud`, `sub`, `iat`, `exp` (at most 300 seconds after `iat`), `jti`, `scope` equal to `provisioning`, and a request binding: `htm` (method), `htu` (path with query) and `bh` (base64url SHA-256 of the exact body bytes). A reused `jti` returns **401** `assertion_replayed`. Writes need `Idempotency-Key`; the same key and request return the stored response, and the same key with a different request returns **409** `idempotency_conflict`. Errors are `{ "detail", "error_code" }`.
+
+`htu` is the path from Django `get_full_path()`. `@` and `+` stay literal. Do not percent-encode them as `%40` or `%2B`. Sign `/api/v1/provisioning/companies/1/invitations/ada+tag@acme.com`, not the encoded form. An encoded `htu` does not match and the call returns **401** `invalid_assertion`.
 
 #### Linking an existing account
 
