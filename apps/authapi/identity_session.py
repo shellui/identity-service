@@ -4,8 +4,9 @@ App login (OAuth, SSO, magic link) returns tokens to the shell and does not use 
 as the browser session. This module also calls ``django.contrib.auth.login`` on that
 same identity-origin response so later server-rendered pages can offer "Continue as".
 
-The shell token APIs stay Bearer-only. ``GET|POST /oauth/logout`` clears only this
-cookie. Refresh-token revocation stays on ``POST /api/v1/logout``.
+The shell token APIs stay Bearer-only. ``GET|POST /oauth/logout`` clears this
+cookie and revokes the account's refresh sessions for that company, so sign-out
+does not depend on a later call to ``POST /api/v1/logout``.
 """
 
 from __future__ import annotations
@@ -172,7 +173,11 @@ def posted_account_choice(request) -> str:
 
 
 def end_identity_session(request, *, preserve_flow: bool = False) -> None:
-    """Clear the identity browser session. Does not revoke refresh tokens."""
+    """Clear the identity browser session. Does not revoke refresh tokens.
+
+    Browser logout revokes refresh sessions itself. "Use another account" calls
+    this and leaves shell and CLI refresh sessions in place.
+    """
     django_request = _django(request)
     user = getattr(django_request, 'user', None)
     preserved: dict[str, object] = {}
@@ -286,17 +291,43 @@ def _logout_return_to(request) -> str | None:
     return url
 
 
+def _browser_logout_company_id(request: HttpRequest) -> int | None:
+    """Company whose refresh sessions this logout ends. None means every company."""
+    raw = request.GET.get('company_id')
+    if raw in (None, '') and getattr(request, 'method', '') == 'POST':
+        raw = request.POST.get('company_id')
+    if raw in (None, ''):
+        raw = _django(request).session.get(AUTH_COMPANY_KEY)
+    if raw in (None, ''):
+        return None
+    try:
+        company_id = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    if company_id <= 0:
+        return None
+    return company_id
+
+
 @xframe_options_deny
 @csrf_protect
 @require_http_methods(['GET', 'POST'])
 def identity_browser_logout(request: HttpRequest) -> HttpResponse:
-    """Clear the identity browser session and return to an allowlisted app URL.
+    """Clear the identity browser session, revoke its refresh tokens, and return.
 
-    Does not revoke access or refresh tokens. ``return_to`` is checked with the
-    company's redirect allowlist, the same rules as ``GET /api/v1/authorize``.
-    A missing or rejected ``return_to`` renders the signed-out page.
+    ``return_to`` is checked with the company's redirect allowlist, the same rules
+    as ``GET /api/v1/authorize``. A missing or rejected ``return_to`` renders the
+    signed-out page. Refresh sessions for the request ``company_id``, or the company
+    stored on the browser session, are revoked before the cookie is cleared. With
+    neither, every refresh session for the account is revoked. Access tokens already
+    issued are not denylisted. They expire on their own.
     """
+    from apps.authapi.refresh_sessions import revoke_refresh_sessions_for_browser_logout
+
     target = _logout_return_to(request)
+    user = getattr(_django(request), 'user', None)
+    company_id = _browser_logout_company_id(request)
+    revoke_refresh_sessions_for_browser_logout(user=user, company_id=company_id)
     end_identity_session(request, preserve_flow=False)
     if target:
         return HttpResponseRedirect(target)

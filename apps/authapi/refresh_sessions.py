@@ -107,6 +107,20 @@ def revoke_all_refresh_sessions_for_user(user) -> int:
     ).update(revoked_at=timezone.now())
 
 
+def revoke_refresh_sessions_for_browser_logout(*, user, company_id: int | None) -> int:
+    """Revoke live refresh sessions when the identity browser logout URL is opened.
+
+    ``company_id`` limits the revoke to that company. ``None`` revokes every company
+    for ``user``. Personal access tokens are left in place.
+    """
+    if user is None or not getattr(user, 'is_authenticated', False) or not getattr(user, 'pk', None):
+        return 0
+    rows = RefreshTokenSession.objects.filter(user=user, revoked_at__isnull=True)
+    if company_id is not None:
+        rows = rows.filter(company_id=company_id)
+    return rows.update(revoked_at=timezone.now())
+
+
 def revoke_company_refresh_sessions(company) -> int:
     """Revoke every active refresh session for ``company`` (company deletion)."""
     return RefreshTokenSession.objects.filter(

@@ -215,7 +215,7 @@ class IdentityBrowserSessionTests(TestCase):
             data=json.dumps({'grant_type': 'refresh_token', 'refresh_token': tokens['refresh_token']}),
             content_type='application/json',
         )
-        self.assertEqual(refreshed.status_code, 200, refreshed.content)
+        self.assertEqual(refreshed.status_code, 401, refreshed.content)
 
         self.client.force_login(self.user)
         rejected = self.client.get(
@@ -250,6 +250,58 @@ class IdentityBrowserSessionTests(TestCase):
         )
         self.assertContains(scheme, 'You are signed out')
         self.assertNotIn('javascript:', scheme.content.decode())
+
+    def _refresh(self, token: str):
+        return self.client.post(
+            '/api/v1/token?grant_type=refresh_token',
+            data=json.dumps({'grant_type': 'refresh_token', 'refresh_token': token}),
+            content_type='application/json',
+        )
+
+    def test_logout_revokes_refresh_sessions_for_that_company(self):
+        set_company_access(self.other, self.user, enabled=True)
+        here = _issue_shellui_tokens(self.user, company=self.company)
+        elsewhere = _issue_shellui_tokens(self.user, company=self.other)
+        outsider = _issue_shellui_tokens(self.outsider, company=self.other)
+        self.client.force_login(self.user)
+        response = self.client.get(
+            '/oauth/logout',
+            {'company_id': self.company.id, 'return_to': self.redirect_to},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._refresh(here['refresh_token']).status_code, 401)
+        self.assertEqual(self._refresh(elsewhere['refresh_token']).status_code, 200)
+        self.assertEqual(self._refresh(outsider['refresh_token']).status_code, 200)
+
+    def test_logout_uses_the_company_stored_on_the_browser_session(self):
+        set_company_access(self.other, self.user, enabled=True)
+        here = _issue_shellui_tokens(self.user, company=self.company)
+        elsewhere = _issue_shellui_tokens(self.user, company=self.other)
+        self.client.force_login(self.user)
+        session = self.client.session
+        session['identity_auth_company_id'] = self.company.id
+        session.save()
+        posted = self.client.post('/oauth/logout')
+        self.assertContains(posted, 'You are signed out')
+        self.assertEqual(self._refresh(here['refresh_token']).status_code, 401)
+        self.assertEqual(self._refresh(elsewhere['refresh_token']).status_code, 200)
+
+    def test_logout_without_a_company_revokes_every_refresh_session(self):
+        set_company_access(self.other, self.user, enabled=True)
+        here = _issue_shellui_tokens(self.user, company=self.company)
+        elsewhere = _issue_shellui_tokens(self.user, company=self.other)
+        outsider = _issue_shellui_tokens(self.outsider, company=self.other)
+        self.client.force_login(self.user)
+        self.client.get('/oauth/logout')
+        self.assertEqual(self._refresh(here['refresh_token']).status_code, 401)
+        self.assertEqual(self._refresh(elsewhere['refresh_token']).status_code, 401)
+        self.assertEqual(self._refresh(outsider['refresh_token']).status_code, 200)
+
+    def test_anonymous_logout_leaves_refresh_sessions(self):
+        tokens = _issue_shellui_tokens(self.user, company=self.company)
+        response = self.client.get('/oauth/logout')
+        self.assertContains(response, 'You are signed out')
+        self.assertEqual(self._refresh(tokens['refresh_token']).status_code, 200)
 
 
 class BrowserCookieNameTests(TestCase):
