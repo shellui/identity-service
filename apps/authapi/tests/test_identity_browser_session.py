@@ -75,6 +75,9 @@ class IdentityBrowserSessionTests(TestCase):
         self.assertEqual(browser.status_code, 302, browser.content)
         self.assertIn('sessionid', browser.cookies)
         self.assertEqual(self.client.session.get('_auth_user_id'), str(self.user.pk))
+        stamped = RefreshTokenSession.objects.get(user=self.user, revoked_at__isnull=True)
+        self.assertEqual(stamped.browser_session_key, self.client.session.session_key)
+        self.assertNotEqual(stamped.kind, 'cli')
         self.assertEqual(self.client.session.get('identity_auth_method'), 'magic_link')
         self.assertIn('identity_auth_time', self.client.session)
         self.assertGreater(self.client.session.get_expiry_age(), 6 * 24 * 3600)
@@ -93,6 +96,8 @@ class IdentityBrowserSessionTests(TestCase):
         self.assertIn('access_token', payload.data)
         self.assertNotIn('sessionid', payload.cookies)
         self.assertNotIn('_auth_user_id', api.session)
+        api_session = RefreshTokenSession.objects.filter(user=self.user).exclude(pk=stamped.pk).get()
+        self.assertEqual(api_session.browser_session_key, '')
 
     def test_inactive_user_does_not_get_a_browser_session(self):
         self.user.is_active = False
@@ -250,6 +255,46 @@ class IdentityBrowserSessionTests(TestCase):
         )
         self.assertContains(scheme, 'You are signed out')
         self.assertNotIn('javascript:', scheme.content.decode())
+
+    def _refresh(self, token: str):
+        return self.client.post(
+            '/api/v1/token?grant_type=refresh_token',
+            data=json.dumps({'grant_type': 'refresh_token', 'refresh_token': token}),
+            content_type='application/json',
+        )
+
+    def test_logout_get_revokes_only_this_browser_not_other_devices_or_cli(self):
+        set_company_access(self.other, self.user, enabled=True)
+        self.client.force_login(self.user)
+        key = self.client.session.session_key
+        self.assertTrue(key)
+        here = _issue_shellui_tokens(self.user, company=self.company, browser_session_key=key)
+        rotated = self._refresh(here['refresh_token'])
+        self.assertEqual(rotated.status_code, 200, rotated.content)
+        here_after_rotation = rotated.json()['refresh_token']
+        other_device = _issue_shellui_tokens(
+            self.user,
+            company=self.company,
+            browser_session_key='other-browser-session',
+        )
+        cli = _issue_shellui_tokens(
+            self.user,
+            company=self.company,
+            browser_session_key=key,
+            session_kind='cli',
+        )
+        # A top-level GET is what a third-party link sends. company_id must not widen it.
+        response = self.client.get('/oauth/logout', {'company_id': self.other.id})
+        self.assertContains(response, 'You are signed out')
+        self.assertEqual(self._refresh(here_after_rotation).status_code, 401)
+        self.assertEqual(self._refresh(other_device['refresh_token']).status_code, 200)
+        self.assertEqual(self._refresh(cli['refresh_token']).status_code, 200)
+
+    def test_anonymous_logout_leaves_refresh_sessions(self):
+        tokens = _issue_shellui_tokens(self.user, company=self.company)
+        response = self.client.get('/oauth/logout')
+        self.assertContains(response, 'You are signed out')
+        self.assertEqual(self._refresh(tokens['refresh_token']).status_code, 200)
 
 
 class BrowserCookieNameTests(TestCase):

@@ -29,6 +29,7 @@ from apps.federation.parsing import (
     parse_jwks,
     parse_oidc_clients,
     parse_origin_list,
+    parse_region_internal_urls,
     region_startup_errors,
 )
 from config.allauth_provider_apps import ALLAUTH_SOCIALACCOUNT_PROVIDER_APPS
@@ -570,6 +571,8 @@ OIDC_SESSION_TTL_SECONDS = int(os.getenv('OIDC_SESSION_TTL_SECONDS', str(12 * 60
 OIDC_CODE_TTL_SECONDS = int(os.getenv('OIDC_CODE_TTL_SECONDS', '60') or '60')
 OIDC_ID_TOKEN_TTL_SECONDS = int(os.getenv('OIDC_ID_TOKEN_TTL_SECONDS', '300') or '300')
 OIDC_BACKCHANNEL_TIMEOUT_SECONDS = _env_float('OIDC_BACKCHANNEL_TIMEOUT_SECONDS', 3.0)
+# public=internal origins. Back-channel logout rewrites a mapped public origin before the POST.
+GLOBAL_REGION_INTERNAL_URLS = parse_region_internal_urls(os.getenv('GLOBAL_REGION_INTERNAL_URLS', ''))
 
 # Relying party (role region): one upstream provider, pinned keys, not a per-company OAuth app.
 GLOBAL_ISSUER_URL = (os.getenv('GLOBAL_ISSUER_URL', '') or '').strip().rstrip('/')

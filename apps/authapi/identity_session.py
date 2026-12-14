@@ -4,8 +4,9 @@ App login (OAuth, SSO, magic link) returns tokens to the shell and does not use 
 as the browser session. This module also calls ``django.contrib.auth.login`` on that
 same identity-origin response so later server-rendered pages can offer "Continue as".
 
-The shell token APIs stay Bearer-only. ``GET|POST /oauth/logout`` clears only this
-cookie. Refresh-token revocation stays on ``POST /api/v1/logout``.
+The shell token APIs stay Bearer-only. ``GET|POST /oauth/logout`` clears this
+cookie and revokes the refresh sessions issued to this browser. Other devices
+and CLI device logins stay signed in.
 """
 
 from __future__ import annotations
@@ -172,7 +173,11 @@ def posted_account_choice(request) -> str:
 
 
 def end_identity_session(request, *, preserve_flow: bool = False) -> None:
-    """Clear the identity browser session. Does not revoke refresh tokens."""
+    """Clear the identity browser session. Does not revoke refresh tokens.
+
+    Browser logout revokes refresh sessions itself. "Use another account" calls
+    this and leaves shell and CLI refresh sessions in place.
+    """
     django_request = _django(request)
     user = getattr(django_request, 'user', None)
     preserved: dict[str, object] = {}
@@ -246,6 +251,14 @@ def render_signed_out(request) -> HttpResponse:
     return protect_page(response)
 
 
+def current_browser_session_key(request) -> str:
+    """Django session key for the identity browser, or empty when there is none."""
+    session = getattr(_django(request), 'session', None)
+    if session is None:
+        return ''
+    return str(session.session_key or '')[:40]
+
+
 def identity_logout_url(request) -> str:
     from django.core.exceptions import ImproperlyConfigured
 
@@ -290,13 +303,20 @@ def _logout_return_to(request) -> str | None:
 @csrf_protect
 @require_http_methods(['GET', 'POST'])
 def identity_browser_logout(request: HttpRequest) -> HttpResponse:
-    """Clear the identity browser session and return to an allowlisted app URL.
+    """Clear the identity browser session, revoke its refresh tokens, and return.
 
-    Does not revoke access or refresh tokens. ``return_to`` is checked with the
-    company's redirect allowlist, the same rules as ``GET /api/v1/authorize``.
-    A missing or rejected ``return_to`` renders the signed-out page.
+    ``return_to`` is checked with the company's redirect allowlist, the same rules
+    as ``GET /api/v1/authorize``. A missing or rejected ``return_to`` renders the
+    signed-out page. Only refresh sessions issued to this Django session are revoked.
+    Other devices stay signed in. CLI device logins stay signed in. Access tokens
+    already issued are not denylisted. They expire on their own.
     """
+    from apps.authapi.refresh_sessions import revoke_refresh_sessions_for_browser_logout
+
     target = _logout_return_to(request)
+    user = getattr(_django(request), 'user', None)
+    browser_session_key = current_browser_session_key(request)
+    revoke_refresh_sessions_for_browser_logout(user=user, browser_session_key=browser_session_key)
     end_identity_session(request, preserve_flow=False)
     if target:
         return HttpResponseRedirect(target)
