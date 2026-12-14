@@ -3126,7 +3126,8 @@ class ShellUITokenView(APIView):
         summary='Logout current session',
         description=(
             'Shellui-compatible logout endpoint. Requires a valid Bearer access token; '
-            '`company_id` may be omitted when the JWT includes `company_id`.'
+            '`company_id` may be omitted when the JWT includes `company_id`. '
+            'Revokes the local session and tokens, then returns. Back-channel logout is sent afterward.'
         ),
         responses={
             200: OpenApiResponse(description='Logout acknowledged'),
@@ -3161,9 +3162,9 @@ class ShellUILogoutView(APIView):
             except Exception:
                 pass
 
-        from apps.federation.backchannel import send_backchannel_logout
+        from apps.federation.backchannel import schedule_backchannel_logout
 
-        send_backchannel_logout(user=request.user)
+        schedule_backchannel_logout(user=request.user)
         from apps.federation.session import forget_provider_session
 
         forget_provider_session(request)

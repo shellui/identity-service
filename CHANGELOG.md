@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🔒 Security
+
+- `POST /api/v1/logout` on the provider revokes region sessions again. The request revokes the local session and tokens and returns without waiting on the back-channel logout POST. Celery task `federation.send_backchannel_logout` sends the token and retries a connection error or a timeout after 1s, 2s, and 4s. `GLOBAL_REGION_INTERNAL_URLS` (`public=internal`, comma-separated) rewrites a configured public logout URI to an internal base before the POST, for example `https://id.eu.shellui.com=http://identity-eu:8000`. The path and query stay. A container cannot connect to its own public address, so the public EU logout URI used to time out and the region session stayed. An unmapped URI is posted as configured. `OIDC_CLIENTS` still accepts only `https` logout URIs (`http` when `DEBUG=true`). See [Instance roles](docs/instance-roles.md).
+
 ## [0.19.0] - 2026-12-11
 
 ### ✨ Feature
