@@ -150,7 +150,10 @@ jobs:
       - name: Dependency vulnerabilities (pip-audit)
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt
-          uvx --python 3.14 pip-audit -r /tmp/requirements.txt
+          # Audit the locked pins. shellui-django 0.10.4 still declares
+          # django==6.1.3; the lock overrides that to 6.1.4, which pip cannot
+          # resolve, so skip pip's resolver and read the file.
+          uvx --python 3.14 pip-audit --no-deps --disable-pip -r /tmp/requirements.txt
 
       - name: Repo hygiene
         run: |

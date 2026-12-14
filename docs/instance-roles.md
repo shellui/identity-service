@@ -30,7 +30,9 @@ A confidential client whose `redirect_uris` include a path `/oauth/mcp/signin/co
 
 `id_token` and userinfo carry `sub`, `email`, and `email_verified`. `email_verified` is the boolean `true` only after a completed sign-in that proved the address (a magic link, or a provider that reported the address as verified). The tokens do not carry `is_staff` or `is_superuser`, except for [Django admin sign-in clients](#django-admin-sign-in-for-services). API access tokens carry `sub` on every role. In this role, `sub` is the same value as the `id_token`, and tokens also carry `email_verified`, which the dashboard reads before it lets an owner create a company.
 
-A successful sign-in on the provider sets a host-only cookie, `shellui_op_session`, on the path `/oauth/`. It is not the Django session cookie. `POST /api/v1/logout` sends a [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) token to each client's `backchannel_logout_uri`. The logout event object on that token is empty.
+A successful sign-in on the provider sets a host-only cookie, `shellui_op_session`, on the path `/oauth/`. It is not the Django session cookie. `POST /api/v1/logout` revokes the local session and tokens, then returns. Celery task `federation.send_backchannel_logout` POSTs a [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) token to each client's `backchannel_logout_uri`. The logout event object on that token is empty. A connection error or a timeout is retried after 1s, 2s, and 4s, then logged. A response that is not 2xx is a failure and is not retried. The task is queued before the provider session id list is cleared. When Redis is not configured, or the broker rejects the task, the request sends the token once, with no retry.
+
+`GLOBAL_REGION_INTERNAL_URLS` is a comma-separated list of `public=internal` origins, for example `https://id.eu.shellui.com=http://identity-eu:8000`. Before the POST, identity rewrites a logout URI on a mapped origin to that internal base. The path and query stay. An unmapped URI is posted as configured. Staff-revoked logout uses the same map. A container cannot connect to its own public address (a hairpin), so a POST to `https://id.eu.shellui.com/oauth/backchannel-logout` on that host times out and the region session stays. The internal base is the region container. Client URIs in `OIDC_CLIENTS` stay `https` (`http` is accepted when `DEBUG=true`).
 
 ### Clients
 
@@ -62,6 +64,7 @@ A successful sign-in on the provider sets a host-only cookie, `shellui_op_sessio
 | `OIDC_CODE_TTL_SECONDS` | `60` | Authorization code lifetime |
 | `OIDC_ID_TOKEN_TTL_SECONDS` | `300` | `id_token` lifetime |
 | `OIDC_BACKCHANNEL_TIMEOUT_SECONDS` | `3` | Logout POST timeout |
+| `GLOBAL_REGION_INTERNAL_URLS` | empty | `public=internal` origins, comma-separated. Logout POSTs to the internal base. Path and query stay |
 
 These webhook events are registered on every deployment and emitted only when the role is `global`. Other roles omit them from `GET /api/v1/events/types` and from webhook rules:
 
@@ -304,7 +307,7 @@ A regional identity does not keep its own staff. Set `ADMIN_SSO_CLIENT_ID`, `ADM
 
 - `/admin/login/` shows Connect with Shellui and no password form. A password post is refused before any account is tried. `STAFF_ADMIN_LOGIN_HARDENED` and `enroll_staff_totp` do not apply while it is on.
 - The issuer, for the authorize redirect and the `iss` check, is `GLOBAL_ISSUER_URL`. The keys are `GLOBAL_JWKS`. `ADMIN_SSO_ISSUER` and `ADMIN_SSO_JWKS` are not read.
-- The code is redeemed at `GLOBAL_ISSUER_INTERNAL_URL` when it is set, as for the federation token call, and otherwise at `GLOBAL_ISSUER_URL`. On a host that cannot reach its own public global URL, set `GLOBAL_ISSUER_INTERNAL_URL`, or the callback fails and nobody can sign in. The global identity must accept that host name.
+- The code is redeemed at `GLOBAL_ISSUER_INTERNAL_URL` when it is set, as for the federation token call, and otherwise at `GLOBAL_ISSUER_URL`. On a host that cannot reach its own public global URL, set `GLOBAL_ISSUER_INTERNAL_URL`, or the callback fails and nobody can sign in. The global identity must accept that host name. The reverse path has the same limit: a container cannot connect to its own public address (a hairpin). Set `GLOBAL_REGION_INTERNAL_URLS` on the global identity so logout to this region uses the region container.
 - The client is one entry in the global identity's `OIDC_CLIENTS` with `"shellui_staff_admin": true` and this callback, as for the services above. The global sign-in asks for the email, password and authenticator code every time, and only for an account that is `is_staff` or `is_superuser` there.
 - The first sign-in creates a local admin user linked to the global `sub`, never to an email. Its username is `shellui-admin@<sub>`, which signup cannot produce. It has no password, and its email is cleared right after sign-in, so a regional sign-in or a SCIM match for the same address never finds it. Each sign-in copies `is_superuser` from global and keeps `is_staff` on. A global account without staff is refused and its linked user is turned off.
 - Every page under `/admin/` needs a session made by that callback. A local `is_staff` account, an older session, or a session made any other way is signed out on its next `/admin/` request.

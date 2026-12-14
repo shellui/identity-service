@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 from django.conf import settings
@@ -27,15 +28,53 @@ LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout'
 STAFF_REVOKED_REASON = 'staff_revoked'
 
 
-def send_backchannel_logout(*, user) -> None:
-    """Tell each configured client to end sessions for this user. No-op unless provider role."""
+def send_backchannel_logout(
+    *,
+    user,
+    sid: str | None = None,
+    retry_delays: tuple[float, ...] = (),
+    capture_sid: bool = True,
+) -> None:
+    """Tell each configured client to end sessions for this user. No-op unless provider role.
+
+    ``capture_sid`` reads the latest provider session id and clears that list. ``POST /api/v1/logout``
+    captures the id itself and the Celery task calls this with ``capture_sid`` false.
+    """
     if not is_global() or user is None:
         return
-    sid = None
+    if capture_sid:
+        stored = session_ids(user.pk)
+        if stored:
+            sid = stored[-1]
+        clear_session_ids(user.pk)
+    _post_logout_tokens(
+        user,
+        clients=getattr(settings, 'OIDC_CLIENTS', []) or [],
+        sid=sid,
+        retry_delays=retry_delays,
+    )
+
+
+def schedule_backchannel_logout(*, user) -> None:
+    """Enqueue back-channel logout. With no broker, or if enqueue fails, send in this process."""
+    if not is_global() or user is None or not getattr(user, 'pk', None):
+        return
     stored = session_ids(user.pk)
-    if stored:
-        sid = stored[-1]
-    _post_logout_tokens(user, clients=getattr(settings, 'OIDC_CLIENTS', []) or [], sid=sid)
+    sid = stored[-1] if stored else None
+    from apps.federation.tasks import send_backchannel_logout_task
+
+    # Queue first, then drop the provider session id. A restart after the clear and
+    # before the enqueue would lose the delivery.
+    if (getattr(settings, 'CELERY_BROKER_URL', '') or '').strip():
+        try:
+            send_backchannel_logout_task.delay(user.pk, sid)
+            clear_session_ids(user.pk)
+            return
+        except Exception:
+            logger.exception('backchannel logout enqueue failed user_id=%s', user.pk)
+    # No backoff here. The request is already the fallback, and a down broker must not
+    # add the 1s, 2s, 4s sleeps on top of each timeout.
+    send_backchannel_logout_task(user.pk, sid, ())
     clear_session_ids(user.pk)
 
 
@@ -117,6 +156,26 @@ def _post_logout_tokens(
             logger.warning('backchannel logout failed client_id=%s', client_id, exc_info=True)
 
 
+def logout_post_url(uri: str) -> str:
+    """Rewrite a mapped public origin to its internal base. Path and query stay.
+
+    The pair comes from ``GLOBAL_REGION_INTERNAL_URLS`` (operator configuration). An origin
+    that is not in the map is returned unchanged. Configured client URIs are not rewritten
+    at parse time, so they stay https unless ``DEBUG`` is on.
+    """
+    parts = urlsplit((uri or '').strip())
+    if parts.scheme not in {'http', 'https'} or not parts.netloc:
+        return uri
+    origin = f'{parts.scheme}://{parts.netloc}'.lower()
+    for public, internal in getattr(settings, 'GLOBAL_REGION_INTERNAL_URLS', ()) or ():
+        if origin == public.lower():
+            target = urlsplit(internal)
+            return urlunsplit(
+                (target.scheme, target.netloc, parts.path, parts.query, parts.fragment)
+            )
+    return uri
+
+
 def _post_logout_token(
     uri: str,
     token: str,
@@ -127,16 +186,21 @@ def _post_logout_token(
     retry_delays: tuple[float, ...],
 ) -> bool:
     """POST one logout token. Network errors use ``retry_delays`` (seconds) before giving up."""
+    uri = logout_post_url(uri)
     delays = tuple(retry_delays)
     for attempt in range(len(delays) + 1):
         try:
-            requests.post(
+            response = requests.post(
                 uri,
                 data={'logout_token': token},
                 timeout=timeout,
                 allow_redirects=False,
                 headers={'Content-Type': 'application/x-www-form-urlencoded'},
             )
+            status_code = getattr(response, 'status_code', None)
+            if isinstance(status_code, int) and not 200 <= status_code < 300:
+                logger.warning('backchannel logout failed client_id=%s status=%s', client_id, status_code)
+                return False
             return True
         except (requests.ConnectionError, requests.Timeout):
             if attempt >= len(delays):

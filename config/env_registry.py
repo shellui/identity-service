@@ -204,6 +204,11 @@ OPTIONAL = (
     Var('OIDC_CODE_TTL_SECONDS', '60'),
     Var('OIDC_ID_TOKEN_TTL_SECONDS', '300'),
     Var('OIDC_BACKCHANNEL_TIMEOUT_SECONDS', '3'),
+    Var(
+        'GLOBAL_REGION_INTERNAL_URLS',
+        '',
+        'Back-channel logout: public=internal origins, comma-separated. Path and query stay. Example: https://id.eu.shellui.com=http://identity-eu:8000',
+    ),
     Var('GLOBAL_ISSUER_URL', '', 'Region role (required with SHELLUI_INSTANCE_ROLE=region)'),
     Var('GLOBAL_ISSUER_INTERNAL_URL', '', 'Upstream OAuth token endpoint base (defaults to GLOBAL_ISSUER_URL)'),
     Var('GLOBAL_JWKS', ''),

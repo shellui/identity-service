@@ -247,6 +247,7 @@ Leave `SHELLUI_INSTANCE_ROLE` unset for a standalone deployment. `global` turns 
 | `OIDC_CODE_TTL_SECONDS` | `60` | Authorization code lifetime |
 | `OIDC_ID_TOKEN_TTL_SECONDS` | `300` | `id_token` lifetime |
 | `OIDC_BACKCHANNEL_TIMEOUT_SECONDS` | `3` | Back-channel logout POST timeout |
+| `GLOBAL_REGION_INTERNAL_URLS` | empty | Public origin to internal base for back-channel logout, comma-separated `public=internal`. A mapped logout URI is posted to the internal base. The path and query stay. Unmapped URIs are posted as configured. Example: `https://id.eu.shellui.com=http://identity-eu:8000`. See [Instance roles](instance-roles.md) |
 | `GLOBAL_ISSUER_URL` | empty | Upstream issuer, relying party role (browser redirects and `iss` validation) |
 | `GLOBAL_ISSUER_INTERNAL_URL` | empty | Base URL for server-side calls to the upstream token endpoint: the federation token call and the Django admin sign-in code exchange. Unset uses `GLOBAL_ISSUER_URL`. Local stack: `http://identity:8000` on a regional server |
 | `GLOBAL_JWKS` | empty | Pinned upstream JWKS JSON |

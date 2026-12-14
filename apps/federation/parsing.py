@@ -44,6 +44,54 @@ def parse_origin_list(raw: str | None) -> list[str]:
     return origins
 
 
+def parse_region_internal_urls(raw: str | None) -> tuple[tuple[str, str], ...]:
+    """Comma-separated ``public=internal`` origins for back-channel logout delivery.
+
+    Each side is an origin (scheme and host, no path). The public origin is the one
+    configured on a client. The internal origin is where this process posts.
+    """
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for item in (raw or '').split(','):
+        entry = item.strip()
+        if not entry:
+            continue
+        public, sep, internal = entry.partition('=')
+        if not sep or not public.strip() or not internal.strip():
+            raise ImproperlyConfigured(
+                'GLOBAL_REGION_INTERNAL_URLS entries must be public=internal origins. '
+                f'Got: {entry!r}'
+            )
+        public_origin = _delivery_origin(public, label='GLOBAL_REGION_INTERNAL_URLS public origin')
+        internal_origin = _delivery_origin(internal, label='GLOBAL_REGION_INTERNAL_URLS internal origin')
+        key = public_origin.lower()
+        if key in seen:
+            raise ImproperlyConfigured(
+                f'Duplicate GLOBAL_REGION_INTERNAL_URLS public origin {public_origin!r}.'
+            )
+        seen.add(key)
+        pairs.append((public_origin, internal_origin))
+    return tuple(pairs)
+
+
+def _delivery_origin(value: str, *, label: str) -> str:
+    url = value.strip().rstrip('/')
+    parts = urlsplit(url)
+    if (
+        parts.scheme not in {'http', 'https'}
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.path not in {'', '/'}
+        or parts.query
+        or parts.fragment
+    ):
+        raise ImproperlyConfigured(
+            f'{label} must be an http or https origin with no path. Got: {value.strip()!r}'
+        )
+    return f'{parts.scheme}://{parts.netloc}'
+
+
 def parse_oidc_clients(raw: str | None, *, allow_http: bool) -> list[dict]:
     """JSON list of confidential clients. Empty when unset."""
     text = (raw or '').strip()
