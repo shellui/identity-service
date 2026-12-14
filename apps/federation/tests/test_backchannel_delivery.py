@@ -130,14 +130,29 @@ class BackchannelDeliveryTests(_CryptoMixin, TestCase):
         self.assertEqual(refresh.status_code, 401)
 
     @override_settings(CELERY_BROKER_URL='redis://broker:6379/9')
+    @patch('apps.federation.backchannel.time.sleep')
     @patch('apps.federation.tasks.send_backchannel_logout_task.delay', side_effect=RuntimeError('broker down'))
-    @patch('apps.federation.backchannel.requests.post')
-    def test_enqueue_failure_sends_in_the_request(self, post, delay):
+    @patch('apps.federation.backchannel.requests.post', side_effect=requests.ConnectionError('down'))
+    def test_enqueue_failure_sends_once_without_retry(self, post, delay, sleep):
         with self.assertLogs('apps.federation.backchannel', level='ERROR'):
             _tokens, response = self._logout()
         self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
         delay.assert_called_once()
-        self.assertEqual({call.args[0] for call in post.call_args_list}, {EU_URI, OTHER_URI})
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_not_called()
+
+    @patch('apps.federation.backchannel.time.sleep')
+    @patch('apps.federation.backchannel.emit_backchannel_logout_sent')
+    @patch('apps.federation.backchannel.requests.post')
+    def test_non_2xx_is_not_delivered(self, post, emit, sleep):
+        post.return_value.status_code = 500
+        with override_settings(OIDC_CLIENTS=[_client('eu', EU_URI, staff=False)]):
+            with self.assertLogs('apps.federation.backchannel', level='WARNING') as logs:
+                send_backchannel_logout_task(self.user.pk, None)
+        self.assertEqual(post.call_count, 1)
+        sleep.assert_not_called()
+        emit.assert_not_called()
+        self.assertTrue(any('status=500' in line for line in logs.output))
 
     @patch('apps.federation.backchannel.time.sleep')
     @patch('apps.federation.backchannel.requests.post')

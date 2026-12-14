@@ -895,6 +895,7 @@ def _issue_shellui_tokens(
     session_max_exp: int | None = None,
     session_kind: str = '',
     session_user_agent: str = '',
+    browser_session_key: str = '',
 ) -> dict:
     _refuse_deleting_company(company)
     refresh = ShellUIRefreshToken.for_user(user)
@@ -946,6 +947,7 @@ def _issue_shellui_tokens(
         family_id=family_id,
         kind=session_kind,
         user_agent=session_user_agent,
+        browser_session_key=browser_session_key,
     )
     bind_access_session(access=access, session_id=session.id)
     now_ts = int(datetime.now(timezone.utc).timestamp())
@@ -1253,7 +1255,15 @@ def _finalize_shellui_oauth_login(
 
     if not establish_identity_session(request, user, company=company, method=provider):
         _notify_user_logged_in_for_oauth(request, user)
-    payload = _issue_shellui_tokens(user, company=company, avatar_url=avatar_url, oauth_provider=provider)
+    from apps.authapi.identity_session import current_browser_session_key
+
+    payload = _issue_shellui_tokens(
+        user,
+        company=company,
+        avatar_url=avatar_url,
+        oauth_provider=provider,
+        browser_session_key=current_browser_session_key(request),
+    )
     auth_metrics.record_successful_login(provider, company_id=company.id)
     record_login_event(
         request=request,
@@ -3116,6 +3126,7 @@ class ShellUITokenView(APIView):
                 session_max_exp=session_max_exp,
                 session_kind=session.kind,
                 session_user_agent=session.user_agent,
+                browser_session_key=session.browser_session_key,
             )
         return Response(payload)
 

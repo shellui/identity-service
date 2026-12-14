@@ -36,19 +36,25 @@ def send_staff_revoked_logout_task(user_id: int, client_ids: list | None = None)
 
 
 @shared_task(ignore_result=True, name='federation.send_backchannel_logout')
-def send_backchannel_logout_task(user_id: int, sid: str | None = None) -> None:
+def send_backchannel_logout_task(
+    user_id: int,
+    sid: str | None = None,
+    retry_delays: tuple[float, ...] | None = None,
+) -> None:
     """POST logout tokens after ``POST /api/v1/logout``.
 
-    Transient network errors use the same backoff as staff revocation. Client secrets
-    stay in ``OIDC_CLIENTS`` and are not put on the broker. ``sid`` is the provider
-    session id captured before the request returned.
+    Transient network errors use the same backoff as staff revocation. Pass an empty
+    ``retry_delays`` when this runs inside the logout request. Client secrets stay in
+    ``OIDC_CLIENTS`` and are not put on the broker. ``sid`` is the provider session id
+    captured before the request returned.
     """
     user = get_user_model().objects.filter(pk=user_id).first()
     if user is None:
         return
+    delays = LOGOUT_RETRY_DELAYS if retry_delays is None else tuple(retry_delays)
     send_backchannel_logout(
         user=user,
         sid=sid or None,
-        retry_delays=LOGOUT_RETRY_DELAYS,
+        retry_delays=delays,
         capture_sid=False,
     )

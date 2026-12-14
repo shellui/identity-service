@@ -5,8 +5,8 @@ as the browser session. This module also calls ``django.contrib.auth.login`` on 
 same identity-origin response so later server-rendered pages can offer "Continue as".
 
 The shell token APIs stay Bearer-only. ``GET|POST /oauth/logout`` clears this
-cookie and revokes the account's refresh sessions for that company, so sign-out
-does not depend on a later call to ``POST /api/v1/logout``.
+cookie and revokes the refresh sessions issued to this browser. Other devices
+and CLI device logins stay signed in.
 """
 
 from __future__ import annotations
@@ -251,6 +251,14 @@ def render_signed_out(request) -> HttpResponse:
     return protect_page(response)
 
 
+def current_browser_session_key(request) -> str:
+    """Django session key for the identity browser, or empty when there is none."""
+    session = getattr(_django(request), 'session', None)
+    if session is None:
+        return ''
+    return str(session.session_key or '')[:40]
+
+
 def identity_logout_url(request) -> str:
     from django.core.exceptions import ImproperlyConfigured
 
@@ -291,24 +299,6 @@ def _logout_return_to(request) -> str | None:
     return url
 
 
-def _browser_logout_company_id(request: HttpRequest) -> int | None:
-    """Company whose refresh sessions this logout ends. None means every company."""
-    raw = request.GET.get('company_id')
-    if raw in (None, '') and getattr(request, 'method', '') == 'POST':
-        raw = request.POST.get('company_id')
-    if raw in (None, ''):
-        raw = _django(request).session.get(AUTH_COMPANY_KEY)
-    if raw in (None, ''):
-        return None
-    try:
-        company_id = int(str(raw).strip())
-    except (TypeError, ValueError):
-        return None
-    if company_id <= 0:
-        return None
-    return company_id
-
-
 @xframe_options_deny
 @csrf_protect
 @require_http_methods(['GET', 'POST'])
@@ -317,17 +307,16 @@ def identity_browser_logout(request: HttpRequest) -> HttpResponse:
 
     ``return_to`` is checked with the company's redirect allowlist, the same rules
     as ``GET /api/v1/authorize``. A missing or rejected ``return_to`` renders the
-    signed-out page. Refresh sessions for the request ``company_id``, or the company
-    stored on the browser session, are revoked before the cookie is cleared. With
-    neither, every refresh session for the account is revoked. Access tokens already
-    issued are not denylisted. They expire on their own.
+    signed-out page. Only refresh sessions issued to this Django session are revoked.
+    Other devices stay signed in. CLI device logins stay signed in. Access tokens
+    already issued are not denylisted. They expire on their own.
     """
     from apps.authapi.refresh_sessions import revoke_refresh_sessions_for_browser_logout
 
     target = _logout_return_to(request)
     user = getattr(_django(request), 'user', None)
-    company_id = _browser_logout_company_id(request)
-    revoke_refresh_sessions_for_browser_logout(user=user, company_id=company_id)
+    browser_session_key = current_browser_session_key(request)
+    revoke_refresh_sessions_for_browser_logout(user=user, browser_session_key=browser_session_key)
     end_identity_session(request, preserve_flow=False)
     if target:
         return HttpResponseRedirect(target)

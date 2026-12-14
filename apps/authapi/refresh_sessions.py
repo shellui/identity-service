@@ -29,6 +29,7 @@ def register_refresh_session(
     family_id: uuid.UUID | None = None,
     kind: str = '',
     user_agent: str = '',
+    browser_session_key: str = '',
 ) -> RefreshTokenSession:
     """Persist a refresh JWT and bind ``sid`` on the in-memory token object."""
     session_id = uuid.uuid4()
@@ -42,6 +43,7 @@ def register_refresh_session(
         expires_at=_expires_at_from_refresh(refresh),
         kind=(kind or '')[:16],
         user_agent=(user_agent or '')[:512],
+        browser_session_key=(browser_session_key or '')[:40],
     )
     refresh['sid'] = str(session_id)
     return session
@@ -107,18 +109,25 @@ def revoke_all_refresh_sessions_for_user(user) -> int:
     ).update(revoked_at=timezone.now())
 
 
-def revoke_refresh_sessions_for_browser_logout(*, user, company_id: int | None) -> int:
-    """Revoke live refresh sessions when the identity browser logout URL is opened.
+def revoke_refresh_sessions_for_browser_logout(*, user, browser_session_key: str) -> int:
+    """Revoke live shell refresh sessions issued to this identity browser session.
 
-    ``company_id`` limits the revoke to that company. ``None`` revokes every company
-    for ``user``. Personal access tokens are left in place.
+    Other devices keep their own keys. CLI device logins (``kind='cli'``) are left
+    in place, as are rows with no browser key. Personal access tokens are not touched.
     """
-    if user is None or not getattr(user, 'is_authenticated', False) or not getattr(user, 'pk', None):
+    key = (browser_session_key or '').strip()
+    if (
+        not key
+        or user is None
+        or not getattr(user, 'is_authenticated', False)
+        or not getattr(user, 'pk', None)
+    ):
         return 0
-    rows = RefreshTokenSession.objects.filter(user=user, revoked_at__isnull=True)
-    if company_id is not None:
-        rows = rows.filter(company_id=company_id)
-    return rows.update(revoked_at=timezone.now())
+    return RefreshTokenSession.objects.filter(
+        user=user,
+        browser_session_key=key[:40],
+        revoked_at__isnull=True,
+    ).exclude(kind='cli').update(revoked_at=timezone.now())
 
 
 def revoke_company_refresh_sessions(company) -> int:

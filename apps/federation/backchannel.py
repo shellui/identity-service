@@ -61,16 +61,21 @@ def schedule_backchannel_logout(*, user) -> None:
         return
     stored = session_ids(user.pk)
     sid = stored[-1] if stored else None
-    clear_session_ids(user.pk)
     from apps.federation.tasks import send_backchannel_logout_task
 
+    # Queue first, then drop the provider session id. A restart after the clear and
+    # before the enqueue would lose the delivery.
     if (getattr(settings, 'CELERY_BROKER_URL', '') or '').strip():
         try:
             send_backchannel_logout_task.delay(user.pk, sid)
+            clear_session_ids(user.pk)
             return
         except Exception:
             logger.exception('backchannel logout enqueue failed user_id=%s', user.pk)
-    send_backchannel_logout_task(user.pk, sid)
+    # No backoff here. The request is already the fallback, and a down broker must not
+    # add the 1s, 2s, 4s sleeps on top of each timeout.
+    send_backchannel_logout_task(user.pk, sid, ())
+    clear_session_ids(user.pk)
 
 
 def staff_admin_clients() -> list:
@@ -185,13 +190,17 @@ def _post_logout_token(
     delays = tuple(retry_delays)
     for attempt in range(len(delays) + 1):
         try:
-            requests.post(
+            response = requests.post(
                 uri,
                 data={'logout_token': token},
                 timeout=timeout,
                 allow_redirects=False,
                 headers={'Content-Type': 'application/x-www-form-urlencoded'},
             )
+            status_code = getattr(response, 'status_code', None)
+            if isinstance(status_code, int) and not 200 <= status_code < 300:
+                logger.warning('backchannel logout failed client_id=%s status=%s', client_id, status_code)
+                return False
             return True
         except (requests.ConnectionError, requests.Timeout):
             if attempt >= len(delays):

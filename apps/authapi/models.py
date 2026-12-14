@@ -215,6 +215,9 @@ class RefreshTokenSession(models.Model):
     # Empty for a browser session. ``cli`` is a Shellui CLI device login.
     kind = models.CharField(max_length=16, blank=True, default='')
     user_agent = models.CharField(max_length=512, blank=True, default='')
+    # Django session key of the browser that was given these tokens. Empty when
+    # the issuer had no identity browser session. ``/oauth/logout`` revokes that key only.
+    browser_session_key = models.CharField(max_length=40, blank=True, default='', db_index=True)
 
     class Meta:
         ordering = ['-created_at']

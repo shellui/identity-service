@@ -747,7 +747,14 @@ class ShellUIMagicLinkVerifyView(APIView):
             request, user, company=company, method=MAGIC_LINK_PROVIDER
         )):
             _notify_user_logged_in_for_oauth(request, user)
-        payload = _issue_shellui_tokens(user, company=company, oauth_provider=MAGIC_LINK_PROVIDER)
+        from apps.authapi.identity_session import current_browser_session_key
+
+        payload = _issue_shellui_tokens(
+            user,
+            company=company,
+            oauth_provider=MAGIC_LINK_PROVIDER,
+            browser_session_key=current_browser_session_key(request) if browser_redirect else '',
+        )
         auth_metrics.record_successful_login(MAGIC_LINK_PROVIDER, company_id=company.id)
         record_login_event(
             request=request,
