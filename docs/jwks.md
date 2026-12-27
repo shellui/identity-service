@@ -24,6 +24,7 @@ Besides the standard claims (`iss`, `aud`, `exp`, `iat`, `jti`, and `user_id`), 
 | `sub` | The user id as text, equal to `user_id`, on every role |
 | `role` | `authenticated`, for [Supabase](supabase.md). Never on refresh tokens |
 | `email` | The user's email |
+| `email_verified` | Session tokens only. `true` when a magic link, or a provider that verifies emails, proved the current address. `false` otherwise |
 | `company_id` | The company the token is for. A token is valid for one company only |
 | `user_metadata` | `name`, `full_name`, `avatar_url`, `is_staff`, `is_company_owner`, `shelluiPreferences`, and `groups` |
 | `app_metadata` | `provider`: how the user signed in (`google`, `magic_link`, `personal_access_token`, …) |

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🐛 Bug Fixes
+
+- Session access tokens carry `email_verified` on every instance role. Regions left it out, so an API that links existing data to a verified address never linked anyone. It is `true` only when a magic link, or a provider that verifies emails, proved the current address, and `false` otherwise. App tokens and personal access tokens do not carry it. See [Instance roles](docs/instance-roles.md).
+
 ## [0.19.1] - 2026-12-14
 
 ### 🔒 Security

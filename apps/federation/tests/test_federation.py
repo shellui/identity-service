@@ -176,9 +176,24 @@ class ProviderTests(_CryptoMixin, TestCase):
         claims = jwt.decode(token, options={'verify_signature': False})
         self.assertEqual(claims['sub'], str(user.pk))
         self.assertIs(claims['email_verified'], True)
-        with override_settings(SHELLUI_INSTANCE_ROLE=''):
-            plain = jwt.decode(_issue_shellui_tokens(user, company=company)['access_token'], options={'verify_signature': False})
-        self.assertNotIn('email_verified', plain)
+
+    def test_every_role_reports_whether_the_email_was_proven(self):
+        from apps.authapi.views import _issue_shellui_tokens
+
+        def claim(user):
+            token = _issue_shellui_tokens(user, company=company)['access_token']
+            return jwt.decode(token, options={'verify_signature': False})['email_verified']
+
+        company = Company.objects.create(name='Acme', slug='acme')
+        user = self._user()
+        for role in ('', 'region', 'global'):
+            with self.subTest(role=role), override_settings(SHELLUI_INSTANCE_ROLE=role):
+                VerifiedEmail.objects.update_or_create(user=user, defaults={'email': user.email})
+                self.assertIs(claim(user), True)
+                VerifiedEmail.objects.filter(user=user).update(email='old@acme.test')
+                self.assertIs(claim(user), False)
+                VerifiedEmail.objects.filter(user=user).delete()
+                self.assertIs(claim(user), False)
 
     def test_drf_request_flags_reach_the_middleware(self):
         from django.http import HttpRequest
