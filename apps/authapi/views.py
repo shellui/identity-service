@@ -928,13 +928,11 @@ def _issue_shellui_tokens(
     # ``sub`` is str(user.pk) on every role. On global the dashboard (saas-service) reads the same
     # subject as the id_token.
     apply_supabase_claims(access, user, KIND_SESSION)
-    from apps.federation.role import is_global
+    from apps.federation.session import email_is_verified
 
-    if is_global():
-        from apps.federation.session import email_is_verified
-
-        # The dashboard only lets a verified owner create a company.
-        access['email_verified'] = email_is_verified(user)
+    # A resource server may attach existing data to an address only when it was proven.
+    # On global the dashboard only lets a verified owner create a company.
+    access['email_verified'] = email_is_verified(user)
     refresh['user_metadata'] = user_metadata
     refresh['company_id'] = company.id
     refresh['app_metadata'] = app_metadata
