@@ -99,7 +99,7 @@ class ShellUIAdminUserListView(APIView):
             User.objects.filter(companies=company)
             .distinct()
             .order_by('-id')
-            .select_related('activity', 'preference')
+            .select_related('activity')
             .prefetch_related('socialaccount_set')
         )
         if q:

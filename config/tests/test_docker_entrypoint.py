@@ -311,7 +311,7 @@ class DockerEntrypointTests(SimpleTestCase):
         self.assertEqual(self.calls(), [])
 
     def test_web_in_production_without_redis_refuses_to_start(self):
-        # DEBUG unset means false, like settings.py and the image default.
+        # DEBUG unset means false, like config/settings/ and the image default.
         self.assert_refused_without_redis(self.run_entrypoint('web', STUB_GUNICORN_EXIT='0'))
 
     def test_web_with_debug_false_without_redis_refuses_to_start(self):

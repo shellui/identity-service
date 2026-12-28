@@ -46,7 +46,7 @@ AS_APP=(
   env HOME="/home/${APP_USER}" USER="${APP_USER}"
 )
 
-# Same truthy values as config/settings.py (surrounding whitespace ignored).
+# Same truthy values as config/settings/ (surrounding whitespace ignored).
 is_true() {
   case "$(printf '%s' "${1:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
     1 | true | yes | on) return 0 ;;
@@ -63,7 +63,7 @@ broker_configured() {
   is_set "${CELERY_BROKER_URL:-}" || is_set "${REDIS_URL:-}"
 }
 
-# DEBUG defaults to false, like config/settings.py (the image sets DEBUG=false).
+# DEBUG defaults to false, like config/settings/ (the image sets DEBUG=false).
 require_redis_in_production() {
   if is_true "${DEBUG:-false}" || is_set "${REDIS_URL:-}"; then
     return 0
