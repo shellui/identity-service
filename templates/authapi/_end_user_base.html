@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{% block html_lang %}{{ page_language|default:'en' }}{% endblock %}" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% block meta_robots %}<meta name="robots" content="noindex" />{% endblock %}
+    {% load static %}
+    {% include "shellui_ui/includes/favicons.html" %}
+    <link rel="stylesheet" href="{% static 'css/site.css' %}" />
+    <title>{% block title %}Sign in{% endblock %}</title>
+    <script>
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem("theme"); } catch (e) {}
+        var theme =
+          stored ||
+          (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        if (theme === "dark") document.documentElement.classList.add("dark");
+      })();
+    </script>
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body class="{% block body_class %}flex min-h-full flex-col bg-muted text-foreground antialiased dark:bg-background{% endblock %}">
+    <main class="{% block main_class %}flex flex-1 items-center page-x py-12 sm:py-16{% endblock %}">
+      {% block main_content %}
+      <div class="mx-auto w-full {% block card_width %}max-w-[480px]{% endblock %} rounded-xl border border-border bg-card p-6 shadow-sm{% block card_class %} su-flow{% endblock %}"{% block card_attrs %}{% block main_attrs %}{% endblock %}{% endblock %}>
+        {% block content %}{% endblock %}
+      </div>
+      {% endblock %}
+    </main>
+    {% block extra_body %}{% endblock %}
+  </body>
+</html>
