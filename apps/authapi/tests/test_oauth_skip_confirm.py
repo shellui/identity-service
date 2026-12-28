@@ -51,3 +51,28 @@ class OAuthSkipConfirmHelperTests(SimpleTestCase):
                 userinfo={'email_verified': True},
             )
         )
+
+    def test_default_skip_list_includes_google_and_github(self):
+        from django.conf import settings
+
+        self.assertEqual(list(settings.OAUTH_SKIP_CONFIRM_PROVIDERS), ['google', 'github'])
+
+    @override_settings(OAUTH_SKIP_CONFIRM_PROVIDERS=['google', 'github'])
+    def test_github_verified_email_may_skip(self):
+        self.assertTrue(
+            should_skip_oauth_confirm(
+                'github',
+                email='octocat@example.com',
+                userinfo={'email': 'octocat@example.com'},
+            )
+        )
+
+    @override_settings(OAUTH_SKIP_CONFIRM_PROVIDERS=['google', 'github'])
+    def test_github_unverified_email_falls_back_to_confirm(self):
+        self.assertFalse(
+            should_skip_oauth_confirm(
+                'github',
+                email='octocat@example.com',
+                userinfo={'email_verified': False},
+            )
+        )

@@ -54,6 +54,7 @@ def _return_href(page: str) -> str:
     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
     MAGIC_LINK_ENABLED=True,
     JWT_ISSUER='https://auth.example.com',
+    OAUTH_SKIP_CONFIRM_PROVIDERS=[],
 )
 class DesktopRedirectApiTests(TestCase):
     def setUp(self):
@@ -330,6 +331,17 @@ class DesktopRedirectApiTests(TestCase):
         self.assertNotIn('code_verifier', payload)
 
     def test_method_picker_keeps_pkce_on_provider_links(self):
+        google_app = SocialApp.objects.create(
+            provider='google',
+            name='Google Test',
+            client_id='gid',
+            secret='gsecret',
+        )
+        CompanyOAuthClient.objects.create(
+            company=self.company,
+            social_app=google_app,
+            is_active=True,
+        )
         response = self.client.get(
             '/api/v1/authorize',
             {

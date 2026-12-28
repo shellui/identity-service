@@ -19,6 +19,7 @@ from ..login_audit import (
     record_login_event,
 )
 from ..oauth_confirm import build_oauth_confirm_token
+from ..oauth_page_copy import oauth_page_copy
 from ..oauth_session_code import (
     build_code_redirect_url,
     create_oauth_session_delivery_code,
@@ -165,6 +166,7 @@ def _render_oauth_method_select_page(
     client_device_id: str | None = None,
     code_challenge: str | None = None,
 ):
+    lang, copy = oauth_page_copy(request)
     methods = _oauth_method_choices_for_company(
         request,
         company,
@@ -173,10 +175,14 @@ def _render_oauth_method_select_page(
         client_device_id=client_device_id,
         code_challenge=code_challenge,
     )
+    for method in methods:
+        method['button_label'] = copy['continue_with'].format(label=method['label'])
     return render(
         request,
         'authapi/oauth_method_select.html',
         {
+            'page_language': lang,
+            'copy': copy,
             'company_name': company.name,
             'methods': methods,
             'multiple_methods': len(methods) > 1,
@@ -300,6 +306,8 @@ def _render_oauth_confirm_page(
     confirm_url = request.build_absolute_uri(reverse('shellui-oauth-confirm'))
     switch_account_url = f'{confirm_url}?{urlencode({"action": "switch", "confirm_token": confirm_token})}'
     display_name = user.get_full_name() or user.email or user.get_username()
+    lang, copy = oauth_page_copy(request)
+    provider_label = _provider_display_label(provider)
     methods = _oauth_method_choices_for_company(
         request,
         company,
@@ -309,17 +317,25 @@ def _render_oauth_confirm_page(
         client_device_id=client_dev,
         code_challenge=code_challenge,
     )
+    for method in methods:
+        method['instead_label'] = copy['use_instead'].format(label=method['label'])
     return render(
         request,
         'authapi/oauth_confirm.html',
         {
+            'page_language': lang,
+            'copy': copy,
             'company_name': company.name,
             'display_name': display_name,
             'email': user.email or '',
             'avatar_url': avatar_url or '',
             'initials': _user_display_initials(user, display_name),
             'provider': provider,
-            'provider_label': _provider_display_label(provider),
+            'provider_label': provider_label,
+            'via_label': copy['via'].format(provider=provider_label),
+            'continue_as_label': copy['continue_as'].format(name=display_name),
+            'use_another_label': copy['use_another'].format(provider=provider_label),
+            'github_hint': copy['github_hint'].format(provider=provider_label),
             'confirm_token': confirm_token,
             'confirm_url': confirm_url,
             'switch_account_url': switch_account_url,

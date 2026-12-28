@@ -55,6 +55,7 @@ class OAuthStateTests(TestCase):
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
     OAUTH_TOKEN_DELIVERY='code',
+    OAUTH_SKIP_CONFIRM_PROVIDERS=[],
 )
 class OAuthAuthorizeCallbackTests(TestCase):
     def setUp(self):
@@ -153,7 +154,7 @@ class OAuthAuthorizeCallbackTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_authorize_without_provider_shows_method_picker(self):
+    def test_authorize_without_provider_starts_the_only_enabled_method(self):
         redirect_to = 'http://127.0.0.1:8765/callback'
         response = self.client.get(
             '/api/v1/authorize',
@@ -163,14 +164,17 @@ class OAuthAuthorizeCallbackTests(TestCase):
                 **PKCE_BODY,
             },
         )
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode('utf-8')
-        self.assertIn('Choose a sign-in method', content)
-        self.assertIn(CHALLENGE, content)
-        self.assertIn('Continue with GitHub', content)
-        self.assertIn('provider=github', content)
-        self.assertIn('redirect_to=', content)
-        self.assertIn('8765', content)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(OAUTH_STATE_NONCE_COOKIE, response.cookies)
+        location = response['Location']
+        qs = parse_qs(urlsplit(location).query)
+        self.assertIn('state', qs)
+        payload, err = parse_oauth_state(qs['state'][0])
+        self.assertIsNone(err)
+        assert payload is not None
+        self.assertEqual(payload['provider'], 'github')
+        self.assertEqual(payload['redirect_to'], redirect_to)
+        self.assertEqual(payload['code_challenge'], CHALLENGE)
 
     def test_authorize_without_provider_lists_all_enabled_methods(self):
         google_app = SocialApp.objects.create(
