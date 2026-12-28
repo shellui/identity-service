@@ -6,7 +6,7 @@ Sign-in, companies and tokens for Shellui apps.
 [![Docker Hub](https://img.shields.io/docker/v/shellui/identity-service?sort=semver&label=docker)](https://hub.docker.com/r/shellui/identity-service)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-identity-service is the auth backend a Shellui shell talks to when you set `backend.type: "shellui"`. It signs users in with OAuth (15 providers), SAML 2.0 or magic links, issues RS256 JWTs, and publishes its public keys at `/.well-known/jwks.json`. storage-service, hosting-service and email-service verify those tokens. Each company gets its own sign-in methods, join mode, SCIM provisioning and webhooks.
+identity-service is the auth backend a Shellui shell talks to when you set `backend.type: "shellui"`. It signs users in with 16 sign-in providers (15 OAuth 2.0 and OpenID Connect providers, plus SAML 2.0) or magic links, issues RS256 JWTs, and publishes its public keys at `/.well-known/jwks.json`. storage-service, hosting-service and email-service verify those tokens. Each company gets its own sign-in methods, join mode, SCIM provisioning and webhooks.
 
 ## Get started
 

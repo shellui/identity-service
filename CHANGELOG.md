@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 📚 Documentation
+
+- Docs, `PUBLISH.md`, and the Docker Hub overview pin the current `0.19.2` image instead of `0.12.0`.
+- `README.md` lists 16 sign-in providers: 15 OAuth 2.0 and OpenID Connect providers, plus SAML 2.0, matching [docs/oauth-providers.md](docs/oauth-providers.md) and the provider catalog.
+- [Magic link](docs/magic-link.md) describes the one-time `shellui_auth_code` redirect. Tokens are never sent in the URL fragment.
+
 ## [0.19.2] - 2026-12-27
 
 ### 🐛 Bug Fixes
