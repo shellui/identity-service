@@ -21,10 +21,10 @@ MAGIC_LINK_ENABLED = _env_bool('MAGIC_LINK_ENABLED', True)
 MAGIC_LINK_TTL_SECONDS = int(os.getenv('MAGIC_LINK_TTL_SECONDS', '1800') or '1800')
 
 # OAuth providers that skip the identity-hosted account confirmation page after callback.
-# Unset env → ``google`` only. Set to empty string to require confirmation for all providers.
+# Unset env → ``google`` and ``github``. Set to empty string to require confirmation for all providers.
 _skip_confirm_raw = os.getenv('OAUTH_SKIP_CONFIRM_PROVIDERS')
 if _skip_confirm_raw is None:
-    OAUTH_SKIP_CONFIRM_PROVIDERS = ['google']
+    OAUTH_SKIP_CONFIRM_PROVIDERS = ['google', 'github']
 else:
     OAUTH_SKIP_CONFIRM_PROVIDERS = [
         item.strip().lower() for item in _skip_confirm_raw.split(',') if item.strip()

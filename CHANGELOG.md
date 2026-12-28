@@ -23,6 +23,12 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ## [Unreleased]
 
+### 🛠 Improvements
+
+- `/api/v1/authorize` skips the method picker when the company has one OAuth provider, or when the request names a provider. Redirect allowlist, PKCE, and signed state still apply. See [OAuth login](docs/oauth-login.md).
+- GitHub joins Google on the default `OAUTH_SKIP_CONFIRM_PROVIDERS` list. The confirmation page still appears when the email is missing, a placeholder, or unverified. An explicit env value still replaces the default.
+- The method picker and OAuth confirmation page render in English or French from `Accept-Language`.
+
 ### 🐛 Bug Fixes
 
 - `GET /api/v1/users` loads owners, memberships, groups, and preferences for the page in bulk. Query count stays the same as the page grows. Missing `UserPreference` rows return the default theme, language, region, and color scheme. The handler does not insert preference rows on read.
