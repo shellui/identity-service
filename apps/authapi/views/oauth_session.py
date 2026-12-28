@@ -14,10 +14,7 @@ from rest_framework.views import APIView
 
 from apps.actions.user_hooks import emit_oauth_user_created_if_new
 from apps.companies.access import apply_company_join
-from apps.companies.redirect_allowlist import (
-    is_custom_scheme_redirect,
-    validate_redirect_uri_for_company,
-)
+from apps.companies.redirect_allowlist import validate_redirect_uri_for_company
 
 from .. import metrics as auth_metrics
 from ..client_pkce import (
@@ -107,9 +104,11 @@ class ShellUIOAuthSessionView(APIView):
         tags=['auth-social'],
         summary='Exchange OAuth code for Shellui tokens',
         description=(
-            'Deprecated for new shells: prefer identity /api/v1/oauth/callback fragment bounce. '
+            'Deprecated for new shells: use /api/v1/authorize and /api/v1/oauth/session. '
             'Still used by older SPA callbacks that receive provider ?code= directly. '
-            'Exchanges provider authorization code and returns Shellui tokens as JSON.'
+            'Requires S256 PKCE (`code_challenge`, `code_challenge_method=S256`, and `code_verifier`) '
+            'on every redirect, including http(s). Exchanges the provider authorization code and '
+            'returns Shellui tokens as JSON.'
         ),
         auth=[],
         request=ShellUIOAuthExchangeSerializer,
@@ -145,7 +144,7 @@ class ShellUIOAuthExchangeView(APIView):
         )
         if rerr or not redirect_uri:
             return Response({'error': rerr or 'Invalid redirect_uri.'}, status=status.HTTP_400_BAD_REQUEST)
-        pkce_err = presented_pkce_error(request.data, required=is_custom_scheme_redirect(redirect_uri))
+        pkce_err = presented_pkce_error(request.data)
         if pkce_err:
             return Response({'error': pkce_err[0], 'error_code': pkce_err[1]}, status=status.HTTP_400_BAD_REQUEST)
         client_tz = validated.get('client_timezone') or ''

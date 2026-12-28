@@ -85,7 +85,6 @@ class SAMLCrossCompanyIsolationTests(TestCase):
             payload={
                 'company_id': app.settings['shellui_company_id'],
                 'redirect_to': 'https://shell.example.com/callback',
-                'token_delivery': 'code',
             },
         )
         saml = build_signed_saml_response(

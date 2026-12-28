@@ -17,7 +17,6 @@ from apps.companies.models import Company, CompanyOAuthClient, CompanyOAuthRedir
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
 )
 class OAuthLoginUxTests(TestCase):
     def setUp(self):

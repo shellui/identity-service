@@ -12,7 +12,6 @@ User = get_user_model()
 
 @override_settings(
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
-    OAUTH_TOKEN_DELIVERY='code',
 )
 class EffectiveJwtGroupsTests(TestCase):
     def setUp(self):

@@ -13,6 +13,9 @@ The Prometheus scrape endpoints are removed. Dashboards that called them need to
 1. **Stop scraping `/api/v1/metrics` and `/api/v1/metrics/all`.** Both routes answer **404**. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (and `OTEL_EXPORTER_OTLP_HEADERS` when the collector requires auth). Leave the endpoint empty to keep telemetry off. See [Metrics](metrics.md).
 2. **Retarget scheduled-job alerts.** Instrument names use dots (`shellui.auth.scheduled.job.overdue` and the rest). See [Scheduled jobs](scheduled-jobs.md#opentelemetry-metrics).
 3. **Stop sending `access_global_metrics: true` when you create a personal access token.** The API returns **400**. New tokens do not include `pat_agm`. Tokens that already have the claim still sign in. The claim is ignored. The database column stays.
+4. **Remove `OAUTH_TOKEN_DELIVERY`.** The setting is unused. Sign-in always uses the one-time `shellui_auth_code` with PKCE.
+5. **Send S256 PKCE on leftover JSON login.** `POST /api/v1/oauth/exchange`, `POST /api/v1/providers/<provider>/login/`, and `GET /api/v1/providers/<provider>/authorize/` require `code_challenge` and `code_challenge_method=S256` on every `redirect_uri`, including http(s). The two POST routes also require `code_verifier`.
+6. **Send `code_verifier` on JSON `POST /api/v1/magic-link/verify`.** The browser form that the email opens still does not send the verifier. See [Magic link](magic-link.md).
 
 `service.name` stays `identity-service` on identity-global and on a regional identity. Traces set `shellui.instance_role` to `global`, `region`, or `standalone`. Set `SHELLUI_REGION` when you want `cloud.region` and `OTEL_RESOURCE_ATTRIBUTES` does not already set it.
 
@@ -89,7 +92,7 @@ The first command lists the rows that still need a choice. The second stores the
 **Session code delivery.** After sign-in, identity-service now redirects with a one-time `shellui_auth_code` instead of tokens in the URL fragment:
 
 1. Update shells to read `shellui_auth_code` from the login callback query string and call `POST /api/v1/oauth/session` with `{"auth_code": "…", "redirect_to": "<same callback URL>"}`.
-2. Since 0.9.0, `token_delivery=fragment` and `OAUTH_TOKEN_DELIVERY=fragment` are ignored and fall back to the one-time code with PKCE.
+2. Fragment token delivery is removed. Sign-in always uses the one-time code with PKCE.
 
 **Refresh rotation.** Every refresh now returns a new refresh token and revokes the old one:
 

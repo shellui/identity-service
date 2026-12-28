@@ -95,7 +95,6 @@ def build_oauth_state(
     company_oauth_client_id: int | None = None,
     client_timezone: str | None = None,
     client_device_id: str | None = None,
-    token_delivery: str | None = None,
     code_challenge: str | None = None,
     nonce: str | None = None,
 ) -> tuple[str, str]:
@@ -118,9 +117,6 @@ def build_oauth_state(
     dev = (client_device_id or '').strip()
     if dev:
         payload['client_device_id'] = dev[:128]
-    delivery = (token_delivery or '').strip().lower()
-    if delivery in {'code', 'fragment'}:
-        payload['token_delivery'] = delivery
     challenge = (code_challenge or '').strip()
     if challenge:
         payload['code_challenge'] = challenge
@@ -171,9 +167,6 @@ def parse_oauth_state(state: str | None) -> tuple[dict | None, str | None]:
     dev = str(payload.get('client_device_id') or '').strip()
     if dev:
         out['client_device_id'] = dev[:128]
-    delivery = str(payload.get('token_delivery') or '').strip().lower()
-    if delivery in {'code', 'fragment'}:
-        out['token_delivery'] = delivery
     challenge = str(payload.get('code_challenge') or '').strip()
     if challenge:
         if not CHALLENGE_RE.fullmatch(challenge):

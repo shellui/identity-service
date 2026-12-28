@@ -5,6 +5,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.authapi.oauth import OAuthTokenBundle
+from apps.authapi.tests.pkce_constants import PKCE_BODY, PKCE_JSON
 from apps.companies.models import Company, CompanyOAuthClient, CompanyOAuthRedirect
 
 
@@ -43,6 +44,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
             {
                 'company_id': self.company.id,
                 'redirect_uri': self.evil_redirect_uri,
+                **PKCE_BODY,
             },
         )
         self.assertEqual(response.status_code, 400)
@@ -54,6 +56,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
             {
                 'company_id': self.company.id,
                 'redirect_uri': self.allowed_redirect_uri,
+                **PKCE_BODY,
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -66,6 +69,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
             {
                 'company_id': self.company.id,
                 'redirect_uri': self.loopback_redirect_uri,
+                **PKCE_BODY,
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -89,6 +93,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
             {
                 'code': 'auth-code',
                 'redirect_uri': self.evil_redirect_uri,
+                **PKCE_JSON,
             },
             format='json',
         )
@@ -114,6 +119,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
             {
                 'code': 'auth-code',
                 'redirect_uri': self.allowed_redirect_uri,
+                **PKCE_JSON,
             },
             format='json',
         )
@@ -139,6 +145,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
                 'provider': 'github',
                 'code': 'auth-code',
                 'redirect_uri': self.evil_redirect_uri,
+                **PKCE_JSON,
             },
             format='json',
         )
@@ -165,6 +172,7 @@ class LegacyOAuthRedirectUriAllowlistTests(TestCase):
                 'provider': 'github',
                 'code': 'auth-code',
                 'redirect_uri': self.allowed_redirect_uri,
+                **PKCE_JSON,
             },
             format='json',
         )

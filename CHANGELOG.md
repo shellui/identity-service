@@ -32,6 +32,11 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### 🚨 Changed
 
 - End-user login screens no longer show the Shellui header bar or logo. The method picker, OAuth confirmation, magic link, sign-in error, desktop return, and signed-out pages keep a centered card. CLI, MCP, staff admin, and the homepage still show the Shellui Identity header. See [OAuth login](docs/oauth-login.md).
+- `POST /api/v1/oauth/exchange`, `POST /api/v1/providers/<provider>/login/`, `GET /api/v1/providers/<provider>/authorize/`, and JSON `POST /api/v1/magic-link/verify` require S256 PKCE on every redirect, including http(s). See [OAuth login](docs/oauth-login.md#pkce-for-every-session-code).
+
+### 🗑 Removed
+
+- Fragment token delivery is gone. `_build_callback_redirect`, `_resolve_token_delivery`, and `OAUTH_TOKEN_DELIVERY` are removed. Sign-in always returns a one-time `shellui_auth_code`. See [OAuth login](docs/oauth-login.md#token-delivery).
 
 ### 🏗 Chore
 

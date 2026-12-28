@@ -50,7 +50,6 @@ from config.settings.federation import (
     _parse_invitation_company_ids as _parse_invitation_company_ids,
 )
 from config.settings.oauth import *  # noqa: F403
-from config.settings.oauth import _oauth_delivery as _oauth_delivery
 from config.settings.oauth import _skip_confirm_raw as _skip_confirm_raw
 from config.settings.security import *  # noqa: F403
 from config.settings.security import browser_cookie_name as browser_cookie_name

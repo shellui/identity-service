@@ -14,10 +14,7 @@ from rest_framework.views import APIView
 
 from apps.actions.user_hooks import emit_oauth_user_created_if_new
 from apps.companies.access import apply_company_join
-from apps.companies.redirect_allowlist import (
-    is_custom_scheme_redirect,
-    validate_redirect_uri_for_company,
-)
+from apps.companies.redirect_allowlist import validate_redirect_uri_for_company
 
 from .. import metrics as auth_metrics
 from ..client_pkce import (
@@ -66,7 +63,10 @@ from .oauth_client_lookup import (
     get=extend_schema(
         tags=['auth-social'],
         summary='Get social provider authorize URL',
-        description='Generate an OAuth2 authorize URL for GitHub, Google, or Microsoft.',
+        description=(
+            'Generate an OAuth2 authorize URL for GitHub, Google, or Microsoft. '
+            'Requires S256 PKCE (`code_challenge` and `code_challenge_method=S256`) on every redirect.'
+        ),
         auth=[],
         responses={200: OpenApiResponse(description='Authorization URL generated')},
     )
@@ -96,7 +96,7 @@ class SocialAuthorizeView(APIView):
             code_challenge = parse_client_pkce(
                 request.GET.get('code_challenge'),
                 request.GET.get('code_challenge_method'),
-                required=is_custom_scheme_redirect(redirect_uri),
+                required=True,
             )
         except PkceError as exc:
             return Response({'error': exc.message, 'error_code': exc.error_code}, status=status.HTTP_400_BAD_REQUEST)
@@ -136,7 +136,11 @@ class SocialAuthorizeView(APIView):
     post=extend_schema(
         tags=['auth-social'],
         summary='Login with social provider',
-        description='Exchange OAuth code and return JWT tokens plus user profile.',
+        description=(
+            'Exchange OAuth code and return JWT tokens plus user profile. '
+            'Requires S256 PKCE (`code_challenge`, `code_challenge_method=S256`, and `code_verifier`) '
+            'on every redirect, including http(s).'
+        ),
         auth=[],
         request=ProviderCallbackSerializer,
         responses={200: OpenApiResponse(description='Authenticated successfully')},
@@ -167,10 +171,7 @@ class SocialLoginView(APIView):
         )
         if rerr or not redirect_uri:
             return Response({'error': rerr or 'Invalid redirect_uri.'}, status=status.HTTP_400_BAD_REQUEST)
-        pkce_err = presented_pkce_error(
-            request.data,
-            required=is_custom_scheme_redirect(redirect_uri),
-        )
+        pkce_err = presented_pkce_error(request.data)
         if pkce_err:
             return Response({'error': pkce_err[0], 'error_code': pkce_err[1]}, status=status.HTTP_400_BAD_REQUEST)
 

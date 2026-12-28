@@ -48,14 +48,7 @@ An unknown ID in the list is ignored. When the profile is not good enough to fin
 
 ## Token delivery
 
-By default, identity-service sends the shell a one-time code, not the tokens. The code is valid for `OAUTH_SESSION_CODE_TTL_SECONDS` (120 seconds by default) and works once:
-
-| Mode | How the shell receives tokens | Status |
-| --- | --- | --- |
-| `code` (default) | `redirect_to?shellui_auth_code=…`, then `POST /api/v1/oauth/session` | Recommended |
-| `fragment` | Ignored since 0.9.0, falls back to `code` | Deprecated, will be removed |
-
-Since 0.9.0 tokens are never sent in the URL fragment. `token_delivery=fragment` and `OAUTH_TOKEN_DELIVERY=fragment` fall back to the one-time code, which requires PKCE. `POST /api/v1/oauth/exchange` still serves older shells that receive the provider `?code=` themselves.
+identity-service sends the shell a one-time code, not the tokens. The code is valid for `OAUTH_SESSION_CODE_TTL_SECONDS` (120 seconds by default) and works once. The shell receives `redirect_to?shellui_auth_code=…`, then calls `POST /api/v1/oauth/session`. Tokens are never sent in the URL fragment. `POST /api/v1/oauth/exchange` still serves older shells that receive the provider `?code=` themselves.
 
 Custom-scheme redirects work the same way. See [Desktop apps](desktop-apps.md).
 
@@ -70,6 +63,7 @@ Send the challenge when sign-in starts:
 | `GET /api/v1/authorize` | query `code_challenge`, `code_challenge_method=S256` |
 | `POST /api/v1/magic-link/request` | the same two fields in the JSON body |
 | `GET /api/v1/saml/<organization_slug>/login/` | the same query parameters |
+| `GET /api/v1/providers/<provider>/authorize/` | the same query parameters |
 
 The method picker and the SAML handoff keep those parameters on the next URL. `plain` is refused. The challenge is 43 to 128 base64url characters (RFC 7636). The verifier is 43 to 128 unreserved characters. `code_challenge` is `BASE64URL(SHA256(verifier))` with the `=` padding removed.
 
@@ -87,9 +81,7 @@ Exchange:
 
 A custom-scheme redirect still skips the Origin check, and only after the verifier matches. See [Desktop apps](desktop-apps.md#origin-check).
 
-`token_delivery=fragment` no longer bypasses this: it falls back to the one-time code.
-
-`POST /api/v1/oauth/exchange` and `POST /api/v1/providers/<provider>/login/` are the older JSON endpoints. They require S256 PKCE only for a custom-scheme `redirect_uri`. New shells use `/api/v1/authorize` and `/api/v1/oauth/session`.
+`POST /api/v1/oauth/exchange`, `POST /api/v1/providers/<provider>/login/`, and `GET /api/v1/providers/<provider>/authorize/` are the older JSON endpoints. They require S256 PKCE on every `redirect_uri`, including http(s). New shells use `/api/v1/authorize` and `/api/v1/oauth/session`.
 
 ### Web sign-in and the CLI
 
@@ -158,7 +150,7 @@ CORS decides which browser origins may call the API. The redirect allowlist deci
 
 | Concern | Mechanism | Strict |
 | --- | --- | --- |
-| Token delivery after OAuth | `CompanyOAuthRedirect` allowlist and one-time code exchange | Yes. Keep the list short and prefer `code` delivery |
+| Token delivery after OAuth | `CompanyOAuthRedirect` allowlist and one-time code exchange | Yes. Keep the list short |
 | Browser API calls with a Bearer JWT | `CORS_ALLOW_ALL_ORIGINS=true` by default, with `CORS_ALLOW_CREDENTIALS=false` | No. JWT verification and company scoping protect the API |
 
 Do not add hosting preview origins to `CORS_ALLOWED_ORIGINS`. Set `CORS_ALLOW_ALL_ORIGINS=false` only on installs that restrict API origins on purpose, see [Security hardening](security-hardening.md#cors-browser-api-calls).
@@ -189,5 +181,5 @@ To block login CSRF, `/api/v1/authorize` stores a random nonce in the `shellui_o
 - [Desktop apps](desktop-apps.md): custom-scheme return and PKCE
 - [OAuth providers](oauth-providers.md): supported providers and their settings
 - [Account deletion](account-deletion.md): `DELETE /api/v1/user`
-- [Upgrade notes](upgrading.md): moving from fragment delivery or shell-hosted callbacks
+- [Upgrade notes](upgrading.md): moving from older token delivery or shell-hosted callbacks
 - [Security hardening](security-hardening.md): rate limits and HTTPS defaults

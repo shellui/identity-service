@@ -33,7 +33,6 @@ _TWITCH_SETTINGS = override_settings(
     AUTH_RATE_LIMIT_ENABLED=False,
     JWT_ISSUER='https://auth.example.com',
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
-    OAUTH_TOKEN_DELIVERY='code',
     OAUTH_SKIP_CONFIRM_PROVIDERS=['google'],
 )
 

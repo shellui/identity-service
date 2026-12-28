@@ -52,7 +52,7 @@ from .oauth_browser_helpers import (
         tags=['auth-social'],
         summary='Complete OAuth sign-in after confirmation',
         responses={
-            302: OpenApiResponse(description='Redirect with tokens in URL fragment'),
+            302: OpenApiResponse(description='Redirect to redirect_to with a one-time shellui_auth_code'),
             400: OpenApiResponse(description='Invalid confirmation'),
         },
         auth=[],
@@ -61,7 +61,7 @@ from .oauth_browser_helpers import (
 @rate_limit('oauth')
 @method_decorator(csrf_protect, name='dispatch')
 class ShellUIOAuthConfirmView(APIView):
-    """Browser confirmation step after provider OAuth, before JWT fragment redirect."""
+    """Browser confirmation step after provider OAuth, before the session-code redirect."""
 
     permission_classes = [AllowAny]
     serializer_class = ShellUIOpenAPISerializer
@@ -137,7 +137,6 @@ class ShellUIOAuthConfirmView(APIView):
                 client_tz=payload.get('client_timezone') or '',
                 client_dev=payload.get('client_device_id'),
                 error_message=rerr or 'Invalid redirect.',
-                token_delivery=payload.get('token_delivery'),
                 code_challenge=payload.get('code_challenge'),
             )
 
@@ -161,6 +160,5 @@ class ShellUIOAuthConfirmView(APIView):
             avatar_url=payload.get('avatar_url'),
             client_tz=payload.get('client_timezone') or '',
             client_dev=payload.get('client_device_id'),
-            token_delivery=payload.get('token_delivery'),
             code_challenge=payload.get('code_challenge'),
         )

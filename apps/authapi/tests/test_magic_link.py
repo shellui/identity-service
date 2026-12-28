@@ -21,7 +21,7 @@ from apps.authapi.magic_link import (
     redeem_magic_link_token,
 )
 from apps.authapi.models import MagicLinkToken, UserPreference
-from apps.authapi.tests.pkce_constants import PKCE_BODY, VERIFIER
+from apps.authapi.tests.pkce_constants import CHALLENGE, PKCE_BODY, VERIFIER
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthRedirect
 from apps.federation.models import VerifiedEmail
@@ -120,6 +120,7 @@ class MagicLinkAuthTests(TestCase):
             email='member@example.com',
             token_hash=hash_magic_link_token(raw),
             redirect_to=self.redirect_to,
+            code_challenge=CHALLENGE,
             expires_at=timezone.now() + timedelta(minutes=5),
         )
         response = self.client.post(
@@ -424,10 +425,11 @@ class MagicLinkAuthTests(TestCase):
             company=self.company,
             email=email,
             redirect_to=self.redirect_to,
+            code_challenge=CHALLENGE,
         )
         return self.client.post(
             '/api/v1/magic-link/verify',
-            {'token': raw, 'company_id': self.company.id},
+            {'token': raw, 'company_id': self.company.id, 'code_verifier': VERIFIER},
             format='json',
         )
 
