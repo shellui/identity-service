@@ -3,6 +3,7 @@
 from config.settings.env import VERSION
 
 REST_FRAMEWORK = {
+    'EXCEPTION_HANDLER': 'apps.authapi.exceptions.browser_oauth_exception_handler',
     'DEFAULT_SCHEMA_CLASS': 'apps.authapi.mcp_schema.McpAutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'apps.authapi.authentication.ShellUIJWTAuthentication',

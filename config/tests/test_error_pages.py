@@ -95,3 +95,17 @@ class CsrfFailureTests(TestCase):
         body = json.loads(response.content)
         self.assertEqual(body['error_code'], 'csrf_failed')
         self.assertNotIn('cookie', body['error'].lower())
+
+    @override_settings(CSRF_FAILURE_VIEW='config.errors.csrf_failure')
+    def test_csrf_failure_on_browser_oauth_confirm_is_html(self):
+        request = RequestFactory().post(
+            '/api/v1/oauth/confirm',
+            HTTP_ACCEPT=BROWSER_ACCEPT,
+        )
+        response = errors.csrf_failure(request, reason='CSRF cookie not set.')
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response['Content-Type'].startswith('text/html'))
+        content = unescape(response.content.decode())
+        self.assertIn('data-error-code="csrf_failed"', content)
+        self.assertIn('This form has expired', content)
+        self.assertNotIn('cookie', content.lower())

@@ -1,6 +1,7 @@
 """Shellui error pages and JSON errors.
 
-Paths under ``/api/`` always get JSON, whatever the ``Accept`` header says.
+Most paths under ``/api/`` get JSON, whatever the ``Accept`` header says.
+A browser CSRF failure on a sign-in route gets the unbranded HTML page.
 Every other path gets a branded HTML page. Neither one includes the
 exception, a stack trace, or the requested path.
 """
@@ -73,7 +74,34 @@ def _language(request: HttpRequest) -> str:
         return 'en'
 
 
+def _browser_oauth_csrf_response(request: HttpRequest) -> HttpResponse | None:
+    """HTML sign-in error for a browser CSRF failure on an OAuth route."""
+    from apps.authapi.browser_oauth import (
+        company_from_browser_request,
+        is_browser_oauth_html_request,
+        redirect_from_browser_request,
+    )
+    from apps.authapi.signin_error import signin_error_response
+
+    if not is_browser_oauth_html_request(request):
+        return None
+    message, code = _CSRF_JSON
+    return signin_error_response(
+        request,
+        message=message,
+        error_code=code,
+        status_code=403,
+        company=company_from_browser_request(request),
+        redirect_to=redirect_from_browser_request(request),
+        json_body={'error': message, 'error_code': code},
+    )
+
+
 def error_response(request: HttpRequest, status: int, *, csrf: bool = False) -> HttpResponse:
+    if csrf:
+        html = _browser_oauth_csrf_response(request)
+        if html is not None:
+            return html
     if is_api_path(request):
         message, code = _CSRF_JSON if csrf else _JSON[status]
         return JsonResponse({'error': message, 'error_code': code}, status=status)

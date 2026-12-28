@@ -153,6 +153,7 @@ class ShellUIAuthorizeView(APIView):
                 message=exc.message,
                 error_code=exc.error_code,
                 redirect_to_raw=redirect_to,
+                company=company,
             )
         if not provider:
             enabled = _enabled_oauth_providers(company)
@@ -179,6 +180,8 @@ class ShellUIAuthorizeView(APIView):
                 request,
                 message=f"Provider '{provider}' is not enabled.",
                 error_code='provider_disabled',
+                redirect_to_raw=redirect_to,
+                company=company,
             )
         _row, oauth_client_err = _get_company_oauth_client(company, provider, company_oauth_client_id)
         if oauth_client_err:
@@ -186,6 +189,8 @@ class ShellUIAuthorizeView(APIView):
                 request,
                 message=oauth_client_err,
                 error_code='oauth_client_unavailable',
+                redirect_to_raw=redirect_to,
+                company=company,
             )
         cfg = get_provider_config(
             provider,
@@ -203,6 +208,8 @@ class ShellUIAuthorizeView(APIView):
                 ),
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 error_code='provider_oauth_misconfigured',
+                redirect_to_raw=redirect_to,
+                company=company,
             )
         switch_account = str(request.GET.get('switch_account', '')).strip().lower() in ('1', 'true', 'yes')
         state, state_nonce = build_oauth_state(
@@ -242,6 +249,7 @@ class ShellUIAuthorizeView(APIView):
                 status_code=exc.status_code,
                 error_code=exc.code,
                 redirect_to_raw=redirect_to,
+                company=company,
             )
         response = HttpResponseRedirect(authorize_url)
         cookie = oauth_state_nonce_cookie_value(state_nonce)

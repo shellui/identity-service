@@ -129,6 +129,8 @@ When the request already has a redirect on that application's registered scheme,
 shellui-playground://callback?error=pkce_required
 ```
 
+An allowlisted `http` or `https` web redirect uses the same button and returns to that callback. An unlisted origin never becomes the link.
+
 The app reads `error` and shows its own message. The query never contains `shellui_auth_code`, a verifier, or a token. If the scheme is missing, or it is not in the company list, the page has no app button.
 
 Clients that send `Accept: application/json`, and JSON API endpoints such as `POST /api/v1/oauth/session`, still receive JSON.

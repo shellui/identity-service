@@ -18,6 +18,11 @@ if TYPE_CHECKING:
 
 ViewT = TypeVar('ViewT')
 
+_RATE_LIMITED_BODY = {
+    'error': 'Too many requests. Please try again later.',
+    'error_code': 'rate_limited',
+}
+
 
 def _rate_limit_settings(scope: str) -> tuple[int, int]:
     """Return (limit, window_seconds) for a named scope."""
@@ -63,11 +68,41 @@ def check_rate_limit(
     if count > resolved_limit:
         retry_after = resolved_window
         return Response(
-            {'error': 'Too many requests. Please try again later.', 'error_code': 'rate_limited'},
+            dict(_RATE_LIMITED_BODY),
             status=status.HTTP_429_TOO_MANY_REQUESTS,
             headers={'Retry-After': str(retry_after)},
         )
     return None
+
+
+def _rate_limited_response(request: HttpRequest, limited: Response, renderer_context: dict):
+    """JSON for API clients. HTML for a browser on a sign-in route."""
+    from apps.authapi.browser_oauth import (
+        company_from_browser_request,
+        is_browser_oauth_html_request,
+        redirect_from_browser_request,
+    )
+    from apps.authapi.signin_error import signin_error_response
+
+    retry_after = limited.get('Retry-After') or limited.headers.get('Retry-After')
+    if is_browser_oauth_html_request(request):
+        html = signin_error_response(
+            request,
+            message=_RATE_LIMITED_BODY['error'],
+            error_code='rate_limited',
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            company=company_from_browser_request(request),
+            redirect_to=redirect_from_browser_request(request),
+            json_body=dict(_RATE_LIMITED_BODY),
+        )
+        if retry_after:
+            html['Retry-After'] = str(retry_after)
+        return html
+    renderer = JSONRenderer()
+    limited.accepted_renderer = renderer
+    limited.accepted_media_type = 'application/json'
+    limited.renderer_context = renderer_context
+    return limited
 
 
 def rate_limit(scope: str, *, identity: Callable[[HttpRequest], str | None] | None = None):
@@ -85,11 +120,7 @@ def rate_limit(scope: str, *, identity: Callable[[HttpRequest], str | None] | No
             bucket = identity(request) if identity is not None else None
             limited = check_rate_limit(request, scope=scope, identity=bucket)
             if limited is not None:
-                renderer = JSONRenderer()
-                limited.accepted_renderer = renderer
-                limited.accepted_media_type = 'application/json'
-                limited.renderer_context = self.get_renderer_context()
-                return limited
+                return _rate_limited_response(request, limited, self.get_renderer_context())
             return original_dispatch(self, request, *args, **kwargs)
 
         cls.dispatch = dispatch

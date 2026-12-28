@@ -19,6 +19,14 @@ The shell (or `shellui login` in the CLI) only talks to identity-service. The sh
 
 The method picker, confirmation page, magic-link page, sign-in error page, desktop return page, and signed-out page show a centered card with no Shellui header. CLI device login, MCP, and staff admin screens keep the Shellui Identity header.
 
+## Browser error page
+
+A sign-in error that a person hits in the browser renders an HTML page in English or French, from `Accept-Language`. That includes CSRF failures, rate-limit 429 responses, and expired or invalid confirmation tokens on `/api/v1/oauth/confirm`. The page states what failed and offers **Go back**. It does not include a token, an auth code, or the sign-in URL.
+
+When the request already has an allowlisted `http` or `https` `redirect_to`, the page also shows **Back to the app**. That link returns to the same callback with `shellui_oauth_error` and `shellui_oauth_error_code`. An origin that is not on the company allowlist never becomes the link. Desktop apps use the custom-scheme return in [Desktop apps](desktop-apps.md#browser-error-page).
+
+Clients that send `Accept: application/json`, and JSON API endpoints such as `POST /api/v1/oauth/session`, still receive JSON.
+
 `GET /api/v1/settings` includes `logout_url`, the identity origin plus `/oauth/logout`. To sign the browser out of identity, send it to `logout_url?company_id=<id>&return_to=<url>` with GET or POST. `return_to` uses the same allowlist as `redirect_to` on `/api/v1/authorize`. A missing or rejected `return_to` shows "You are signed out" and does not redirect. The route clears the identity browser session and revokes the refresh sessions that sign-in issued to this browser. Other devices stay signed in. CLI device logins stay signed in. A `company_id` on the URL does not widen that set. Access tokens already issued stay valid until they expire. `POST /api/v1/logout` still revokes the bearer session and can denylist that access token. `GET /api/v1/sessions` lists those refresh sessions, not the browser cookie.
 
 Company join rules (`public`, `domain`, `invite`) apply after the provider sign-in succeeds. See [Company access](company-access.md).
