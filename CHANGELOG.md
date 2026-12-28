@@ -30,6 +30,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### 🏗 Chore
 
 - CI runs `ruff check` on every pull request and push to `main` or `develop`. `uv sync` installs Ruff as a dev dependency. The first pass removes unused imports, unused locals, and a duplicate `logger` assignment.
+- `apps/authapi/views.py` is now the `apps/authapi/views/` package. Auth, token, OAuth, admin, SCIM, and stats handlers live in separate modules. `from apps.authapi.views import ...` still works.
 
 ### 📚 Documentation
 
