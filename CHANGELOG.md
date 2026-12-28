@@ -30,6 +30,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### 🏗 Chore
 
 - CI runs `ruff check` on every pull request and push to `main` or `develop`. `uv sync` installs Ruff as a dev dependency. The first pass removes unused imports, unused locals, and a duplicate `logger` assignment.
+- Django settings now live in `config/settings/`, grouped by domain. `DJANGO_SETTINGS_MODULE=config.settings` and existing imports stay the same.
 
 ### 📚 Documentation
 
