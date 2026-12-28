@@ -18,7 +18,6 @@ User = get_user_model()
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     AUTH_RATE_LIMIT_ENABLED=False,
     SCIM_ENABLED=True,
-    OAUTH_TOKEN_DELIVERY='code',
 )
 class HybridCompanyGroupTests(TestCase):
     def setUp(self):

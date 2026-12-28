@@ -211,7 +211,6 @@ def complete_shellui_saml_login(
             avatar_url=profile.avatar_url,
             client_tz=client_tz,
             client_dev=client_dev,
-            token_delivery=shellui_state.get('token_delivery'),
             code_challenge=shellui_state.get('code_challenge'),
         )
     return _render_oauth_confirm_page(
@@ -223,6 +222,5 @@ def complete_shellui_saml_login(
         avatar_url=profile.avatar_url,
         client_tz=client_tz,
         client_dev=client_dev,
-        token_delivery=shellui_state.get('token_delivery'),
         code_challenge=shellui_state.get('code_challenge'),
     )

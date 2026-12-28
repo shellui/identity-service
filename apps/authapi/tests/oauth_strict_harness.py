@@ -766,7 +766,6 @@ def run_strict_login_callback_round_trip(
         with override_settings(
             ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
             OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
-            OAUTH_TOKEN_DELIVERY='code',
             OAUTH_SKIP_CONFIRM_PROVIDERS=[slug],
         ):
             api.cookies[OAUTH_STATE_NONCE_COOKIE] = payload['nonce']

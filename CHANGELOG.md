@@ -27,6 +27,8 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 - Browser OAuth routes under `/api/` show the unbranded sign-in error page for CSRF failures, 429 responses, and invalid confirmation tokens. Clients that send `Accept: application/json` still get JSON.
 - The sign-in error page maps `oauth_identity_failed` and the other authorize error codes to a specific message.
+- `GET /api/v1/users` loads owners, memberships, groups, and preferences for the page in bulk. Query count stays the same as the page grows. Missing `UserPreference` rows return the default theme, language, region, and color scheme. The handler does not insert preference rows on read.
+- `GET /api/v1/user` returns those same preference defaults in memory when no `UserPreference` row exists, and does not write on read.
 
 ### 🔒 Security
 
@@ -41,6 +43,11 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### 🚨 Changed
 
 - End-user login screens no longer show the Shellui header bar or logo. The method picker, OAuth confirmation, magic link, sign-in error, desktop return, and signed-out pages keep a centered card. CLI, MCP, staff admin, and the homepage still show the Shellui Identity header. See [OAuth login](docs/oauth-login.md).
+- `POST /api/v1/oauth/exchange`, `POST /api/v1/providers/<provider>/login/`, `GET /api/v1/providers/<provider>/authorize/`, and JSON `POST /api/v1/magic-link/verify` require S256 PKCE on every redirect, including http(s). See [OAuth login](docs/oauth-login.md#pkce-for-every-session-code).
+
+### 🗑 Removed
+
+- Fragment token delivery is gone. `_build_callback_redirect`, `_resolve_token_delivery`, and `OAUTH_TOKEN_DELIVERY` are removed. Sign-in always returns a one-time `shellui_auth_code`. See [OAuth login](docs/oauth-login.md#token-delivery).
 
 ### 🏗 Chore
 

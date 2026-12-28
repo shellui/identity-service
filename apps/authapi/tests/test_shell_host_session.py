@@ -29,7 +29,6 @@ REDIRECT_TO = f'{SHELL_ORIGIN}/login/callback?provider=github'
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     DEBUG=False,
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=False,
-    OAUTH_TOKEN_DELIVERY='code',
 )
 class ShellHostSessionTests(TestCase):
     def setUp(self):

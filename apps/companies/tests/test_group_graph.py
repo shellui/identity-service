@@ -7,6 +7,7 @@ from apps.companies.group_graph import (
     assert_nested_group_link_allowed,
     effective_group_display_names_for_user,
     effective_group_ids_for_user,
+    effective_group_ids_for_users,
     effective_user_ids_for_group,
     would_create_group_cycle,
 )
@@ -102,3 +103,20 @@ class GroupGraphTests(TestCase):
 
         self.assertEqual(effective_group_ids_for_user(self.user, self.company), {local.pk})
         self.assertEqual(effective_group_ids_for_user(self.user, self.other), {foreign.pk})
+
+    def test_effective_group_ids_for_users_matches_per_user(self):
+        parent = CompanyGroup.objects.create(company=self.company, display_name='Parent')
+        child = CompanyGroup.objects.create(company=self.company, display_name='Child')
+        other_user = User.objects.create_user(username='u2', email='u2@co.com', password='x')
+        child.members.add(self.user)
+        parent.member_groups.add(child)
+        parent.members.add(other_user)
+
+        batched = effective_group_ids_for_users([self.user.pk, other_user.pk], self.company)
+        self.assertEqual(batched[self.user.pk], effective_group_ids_for_user(self.user, self.company))
+        self.assertEqual(
+            batched[other_user.pk],
+            effective_group_ids_for_user(other_user, self.company),
+        )
+        self.assertEqual(batched[self.user.pk], {parent.pk, child.pk})
+        self.assertEqual(batched[other_user.pk], {parent.pk})

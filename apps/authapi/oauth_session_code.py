@@ -1,4 +1,4 @@
-"""One-time OAuth session delivery codes (H-03 alternative to URL fragment tokens)."""
+"""One-time OAuth session delivery codes."""
 
 from __future__ import annotations
 

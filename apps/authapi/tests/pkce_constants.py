@@ -6,3 +6,7 @@ PKCE_BODY = {
     'code_challenge': CHALLENGE,
     'code_challenge_method': 'S256',
 }
+PKCE_JSON = {
+    **PKCE_BODY,
+    'code_verifier': VERIFIER,
+}

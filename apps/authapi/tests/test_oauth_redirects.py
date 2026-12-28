@@ -54,7 +54,6 @@ class OAuthStateTests(TestCase):
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
     OAUTH_SKIP_CONFIRM_PROVIDERS=[],
 )
 class OAuthAuthorizeCallbackTests(TestCase):
@@ -287,7 +286,6 @@ class OAuthAuthorizeCallbackTests(TestCase):
         self.assertIn('access_token', session.data)
         self.assertIn('refresh_token', session.data)
 
-    @override_settings(OAUTH_TOKEN_DELIVERY='fragment')
     @patch(
         'apps.authapi.oauth_user._fetch_github_verified_primary_email',
         return_value=('legacy@example.com', True),
@@ -300,14 +298,13 @@ class OAuthAuthorizeCallbackTests(TestCase):
         'apps.authapi.views.fetch_provider_userinfo',
         return_value={'id': 1, 'login': 'legacy', 'email': 'legacy@example.com', 'name': 'Legacy User'},
     )
-    def test_callback_fragment_delivery_without_pkce_is_refused(self, _userinfo, exchange, _gh_email):
+    def test_callback_without_pkce_is_refused(self, _userinfo, exchange, _gh_email):
         redirect_to = 'https://shell.example.com/login/callback'
         state, _nonce = build_oauth_state(
             provider='github',
             redirect_to=redirect_to,
             company_id=self.company.id,
             company_oauth_client_id=self.oauth_client.id,
-            token_delivery='fragment',
         )
         callback = self._oauth_callback(state)
         confirm_token = None
@@ -320,7 +317,7 @@ class OAuthAuthorizeCallbackTests(TestCase):
         confirmed = self.client.post('/api/v1/oauth/confirm', {'confirm_token': confirm_token})
         self.assertEqual(confirmed.status_code, 302)
         location = confirmed['Location']
-        # #99: fragment delivery without PKCE must not leak tokens in the URL.
+        # Sign-in without PKCE must not leak tokens in the URL.
         self.assertNotIn('#', location)
         self.assertNotIn('access_token', location)
         self.assertNotIn('shellui_auth_code=', location)

@@ -62,7 +62,6 @@ class SAMLStrictAdvancedTests(TestCase):
             payload={
                 'company_id': self.company.id,
                 'redirect_to': 'https://shell.example.com/callback',
-                'token_delivery': 'code',
             },
         )
         session = self.client.session
@@ -93,7 +92,6 @@ class SAMLStrictAdvancedTests(TestCase):
             payload={
                 'company_id': self.company.id,
                 'redirect_to': 'https://shell.example.com/callback',
-                'token_delivery': 'code',
             },
         )
         saml = build_signed_saml_response(

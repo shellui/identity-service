@@ -27,7 +27,6 @@ User = get_user_model()
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
     OAUTH_SKIP_CONFIRM_PROVIDERS=['linkedin', 'keycloak', 'openid_connect'],
 )
 class OidcIdTokenLoginCallbackTests(TestCase):
