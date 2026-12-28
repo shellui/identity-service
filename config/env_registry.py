@@ -2,7 +2,7 @@
 
 Pure Python: no Django settings, database, Redis or env needed. Used by
 ``manage.py generate_env``, to render ``.env.example``, and by the tests that
-keep both in sync with ``config/settings.py`` and ``docs/configuration.md``.
+keep both in sync with ``config/settings`` and ``docs/configuration.md``.
 """
 
 from __future__ import annotations

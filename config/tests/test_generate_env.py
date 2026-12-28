@@ -47,7 +47,7 @@ def _parse(text):
 
 def _code_names():
     names = set()
-    files = [*BASE_DIR.joinpath('config').glob('*.py'), *BASE_DIR.joinpath('apps').rglob('*.py'),
+    files = [*BASE_DIR.joinpath('config').rglob('*.py'), *BASE_DIR.joinpath('apps').rglob('*.py'),
              BASE_DIR / 'tools' / 'docker-entrypoint.sh']
     for path in files:
         if 'tests' in path.parts:
