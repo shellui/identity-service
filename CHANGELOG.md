@@ -32,6 +32,12 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 - The sign-in error page can show **Back to the app** for an allowlisted `http` or `https` redirect. The link is checked against the company redirect allowlist, so an unlisted origin never becomes the return URL.
 
+### 🛠 Improvements
+
+- `/api/v1/authorize` skips the method picker when the company has one OAuth provider, or when the request names a provider. Redirect allowlist, PKCE, and signed state still apply. See [OAuth login](docs/oauth-login.md).
+- GitHub joins Google on the default `OAUTH_SKIP_CONFIRM_PROVIDERS` list. The confirmation page still appears when the email is missing, a placeholder, or unverified. An explicit env value still replaces the default.
+- The method picker and OAuth confirmation page render in English or French from `Accept-Language`.
+
 ### 🚨 Changed
 
 - End-user login screens no longer show the Shellui header bar or logo. The method picker, OAuth confirmation, magic link, sign-in error, desktop return, and signed-out pages keep a centered card. CLI, MCP, staff admin, and the homepage still show the Shellui Identity header. See [OAuth login](docs/oauth-login.md).

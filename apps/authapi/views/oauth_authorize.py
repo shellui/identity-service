@@ -67,7 +67,7 @@ from .oauth_browser_helpers import _render_oauth_method_select_page
                 required=False,
                 description=(
                     'OAuth provider slug (github, google, or microsoft). '
-                    'When omitted, shows a sign-in method picker for the company.'
+                    'When omitted, starts the only enabled provider, or shows a sign-in method picker.'
                 ),
             ),
             OpenApiParameter(
@@ -98,7 +98,7 @@ from .oauth_browser_helpers import _render_oauth_method_select_page
             ),
         ],
         responses={
-            200: OpenApiResponse(description='Sign-in method picker HTML (when provider is omitted)'),
+            200: OpenApiResponse(description='Sign-in method picker HTML (when several providers are enabled)'),
             302: OpenApiResponse(description='Redirect to provider authorize URL'),
             400: OpenApiResponse(description='Missing redirect_to or provider not enabled'),
             500: OpenApiResponse(description='Provider is enabled but missing OAuth credentials'),
@@ -157,21 +157,25 @@ class ShellUIAuthorizeView(APIView):
                 company=company,
             )
         if not provider:
-            if not _enabled_oauth_providers(company):
+            enabled = _enabled_oauth_providers(company)
+            if not enabled:
                 return _shellui_oauth_bounce_or_json(
                     request,
                     message='No OAuth providers are configured for this company.',
                     error_code='provider_disabled',
                     redirect_to_raw=redirect_to,
                 )
-            return _render_oauth_method_select_page(
-                request,
-                company=company,
-                redirect_to=redirect_to,
-                client_timezone=client_tz or None,
-                client_device_id=client_dev,
-                code_challenge=code_challenge or None,
-            )
+            if len(enabled) == 1:
+                provider = enabled[0]
+            else:
+                return _render_oauth_method_select_page(
+                    request,
+                    company=company,
+                    redirect_to=redirect_to,
+                    client_timezone=client_tz or None,
+                    client_device_id=client_dev,
+                    code_challenge=code_challenge or None,
+                )
         if provider not in _enabled_oauth_providers(company):
             return _shellui_oauth_bounce_or_json(
                 request,

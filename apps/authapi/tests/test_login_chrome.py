@@ -59,6 +59,7 @@ SETTINGS = dict(
     MAGIC_LINK_ENABLED=True,
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     OAUTH_TOKEN_DELIVERY='code',
+    OAUTH_SKIP_CONFIRM_PROVIDERS=[],
     AI_SERVICE_URL='https://ai.test',
     MCP_DYNAMIC_CLIENT_REGISTRATION=True,
 )
@@ -140,6 +141,17 @@ class EndUserLoginChromeTests(TestCase):
         self.assertIn('aria-label="Shellui Identity"', body)
 
     def test_method_picker_is_unbranded(self):
+        google_app = SocialApp.objects.create(
+            provider='google',
+            name='Google Test',
+            client_id='gid',
+            secret='gsecret',
+        )
+        CompanyOAuthClient.objects.create(
+            company=self.company,
+            social_app=google_app,
+            is_active=True,
+        )
         response = self.client.get(
             '/api/v1/authorize',
             {

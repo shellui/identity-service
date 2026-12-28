@@ -78,7 +78,7 @@ OPTIONAL = (
     Var('SELF_SERVICE_ACCOUNT_DELETE_MAX_IAT_AGE', '5m'),
     Var('OAUTH_TOKEN_DELIVERY', 'code', 'Sign-in'),
     Var('OAUTH_SESSION_CODE_TTL_SECONDS', '120'),
-    Var('OAUTH_SKIP_CONFIRM_PROVIDERS', 'google'),
+    Var('OAUTH_SKIP_CONFIRM_PROVIDERS', 'google,github'),
     Var('OAUTH_ALLOW_LOOPBACK_REDIRECTS', 'false'),
     Var('MAGIC_LINK_ENABLED', 'true'),
     Var('MAGIC_LINK_TTL_SECONDS', '1800'),
