@@ -15,6 +15,6 @@ from config.telemetry import setup_process_telemetry
 
 setup_process_telemetry()
 
-from django.core.wsgi import get_wsgi_application
+from django.core.wsgi import get_wsgi_application  # noqa: E402
 
 application = get_wsgi_application()

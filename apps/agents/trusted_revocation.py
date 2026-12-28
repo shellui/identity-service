@@ -6,7 +6,6 @@ import json
 from typing import Any
 
 import jwt
-from django.conf import settings
 from jwt.algorithms import RSAAlgorithm
 from shellui_django.mcp.internal import REVOCATION_AUDIENCE, REVOCATION_LIST_SCOPE
 

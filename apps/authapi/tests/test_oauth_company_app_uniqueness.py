@@ -11,8 +11,9 @@ from unittest.mock import patch
 from apps.authapi.provider_registry import get_provider_catalog
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthClient
-PUBLIC_HOST = 'https://example.com'
 from apps.companies.oauth_client_uniqueness import compute_oauth_client_dedupe_key
+
+PUBLIC_HOST = 'https://example.com'
 
 User = get_user_model()
 
@@ -78,7 +79,6 @@ class OAuthCompanyAppUniquenessApiTests(APITestCase):
         return replace(catalog, providers=tuple(patched))
 
     def test_two_keycloak_instances_allowed(self):
-        entry = get_provider_catalog().by_slug()['keycloak']
         for idx, slug_path in enumerate(('keycloak-a', 'keycloak-b'), start=1):
             server_url = f'{PUBLIC_HOST}/{slug_path}/.well-known/openid-configuration'
             with patch(

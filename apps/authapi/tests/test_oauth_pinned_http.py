@@ -11,7 +11,6 @@ from apps.authapi.tests.oauth_ssrf_test_utils import pin_oauth_http_to_localhost
 from apps.authapi.tests.oauth_test_crypto import (
     OAuthMockHttpsServer,
     _drain_request_body,
-    json_response_handler,
 )
 
 

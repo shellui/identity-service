@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.utils import timezone
-
 from apps.agents.approval_global import ensure_global_approval_claims, is_global_placeholder_company_id
 from apps.agents.json_strict import strict_json_int_for_company_id
 from apps.agents.models import McpApprovalRequest

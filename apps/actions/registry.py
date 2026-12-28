@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -101,11 +101,11 @@ def staff_only_event_types() -> list[DomainEventType]:
     return [e for e in all_event_types() if e.staff_only]
 
 
-def event_field_doc_dict(field: EventFieldDoc) -> dict:
+def event_field_doc_dict(event_field: EventFieldDoc) -> dict:
     return {
-        'name': field.name,
-        'description': field.description,
-        'example': field.example,
+        'name': event_field.name,
+        'description': event_field.description,
+        'example': event_field.example,
     }
 
 

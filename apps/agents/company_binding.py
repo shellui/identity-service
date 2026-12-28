@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone as dt_timezone
-from typing import Any
 
 import jwt
 from django.conf import settings

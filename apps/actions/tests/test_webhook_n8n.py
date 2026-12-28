@@ -1,7 +1,6 @@
 import base64
 import hashlib
 import hmac
-import json
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -9,7 +8,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.actions.delivery import deliver_outbox_row
-from apps.actions.handlers.webhook import WebhookDeliveryError, deliver_webhook_action
+from apps.actions.handlers.webhook import deliver_webhook_action
 from apps.actions.models import ActionOutbox, ActionRule
 from apps.actions.webhook_retry import (
     compute_retry_delay_seconds,

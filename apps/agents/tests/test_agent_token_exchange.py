@@ -206,7 +206,7 @@ class AgentTokenExchangeTests(_CryptoMixin, TestCase):
         self.assertEqual(response.json()['error'], 'invalid_grant')
 
     def test_setup_context_stored_and_echoed_on_regional_access_token(self):
-        user = self._member()
+        self._member()
         now = unix_now()
         setup_exp = now + 240
         response = self._post(

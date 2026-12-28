@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialApp
-from django.core.exceptions import MultipleObjectsReturned
 
 from apps.authapi.oauth_social_account import get_bound_oauth_social_app, saml_social_account_provider_key
 

@@ -33,6 +33,7 @@ from apps.federation.parsing import (
     region_startup_errors,
 )
 from config.allauth_provider_apps import ALLAUTH_SOCIALACCOUNT_PROVIDER_APPS
+from config.scim_settings import SCIM_SERVICE_PROVIDER as SCIM_SERVICE_PROVIDER
 from config.service_urls import internal_origin
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -1043,8 +1044,6 @@ _region_errors = region_startup_errors(
 )
 if _region_errors:
     raise ImproperlyConfigured('\n'.join(_region_errors))
-
-from config.scim_settings import SCIM_SERVICE_PROVIDER
 
 if SENTRY_DSN:
     import sentry_sdk

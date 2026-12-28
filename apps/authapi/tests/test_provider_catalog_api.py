@@ -7,10 +7,10 @@ import json
 from pathlib import Path
 
 from apps.authapi.provider_registry import get_provider_catalog, validate_extra_settings
-
-E2E_SLUGS_PATH = Path(__file__).resolve().parents[3] / 'tools' / 'data' / 'oauth_e2e_covered_slugs.json'
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthClient
+
+E2E_SLUGS_PATH = Path(__file__).resolve().parents[3] / 'tools' / 'data' / 'oauth_e2e_covered_slugs.json'
 
 User = get_user_model()
 

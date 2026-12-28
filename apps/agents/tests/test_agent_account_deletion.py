@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.actions.retention import purge_expired_data
-from apps.agents.models import Agent, DeletedAgentRevocation, McpApprovalRequest
+from apps.agents.models import Agent, DeletedAgentRevocation
 from apps.agents.personal_agent_tokens import create_personal_agent_credential
 from apps.agents.revocation import (
     agent_id_is_blocked,

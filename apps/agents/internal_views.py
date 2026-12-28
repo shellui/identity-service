@@ -38,7 +38,6 @@ from apps.agents.approval_links import approval_link
 from apps.agents.approval_session import (
     active_session_grant,
     revoke_session_grant,
-    session_allows_non_destructive_write,
 )
 from apps.agents.approval_authority import (
     agent_matches_approval_authority,

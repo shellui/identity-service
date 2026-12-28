@@ -2,9 +2,8 @@ import json
 
 import jwt
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase, override_settings
+from django.test import TestCase, override_settings
 
-from apps.authapi.client_pkce import s256_challenge
 from apps.companies.access import set_company_access
 from apps.companies.models import Company
 from apps.agents.models import Agent
