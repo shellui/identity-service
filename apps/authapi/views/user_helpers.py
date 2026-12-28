@@ -7,7 +7,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from allauth.socialaccount.models import SocialAccount
 from apps.companies.group_graph import (
     effective_group_display_names_for_user,
-    effective_group_ids_for_user,
+    effective_group_ids_for_users,
 )
 from apps.companies.models import (
     Company,
@@ -36,7 +36,7 @@ def _resolve_avatar_url_for_jwt(user: User, explicit: str | None = None) -> str 
     url = _normalize_avatar_url(cached.get('avatar_url') if isinstance(cached, dict) else None)
     if url:
         return url
-    for account in SocialAccount.objects.filter(user=user):
+    for account in _social_accounts_for_user(user):
         extra = account.extra_data or {}
         if not isinstance(extra, dict):
             continue
@@ -46,6 +46,13 @@ def _resolve_avatar_url_for_jwt(user: User, explicit: str | None = None) -> str 
         if url:
             return url
     return None
+
+
+def _social_accounts_for_user(user: User):
+    prefetched = getattr(user, '_prefetched_objects_cache', {}).get('socialaccount_set')
+    if prefetched is not None:
+        return prefetched
+    return SocialAccount.objects.filter(user=user)
 
 
 def _apply_display_name(user: User, user_metadata: dict) -> None:
@@ -88,8 +95,9 @@ def _enrich_user_metadata_avatar(user: User, user_metadata: dict) -> None:
     user_metadata['avatar_url'] = _resolve_avatar_url_for_jwt(user, explicit)
 
 
-def _user_preferences_payload(user: User) -> dict:
-    preference, _ = UserPreference.objects.get_or_create(user=user)
+def _preference_payload(preference: UserPreference | None) -> dict:
+    if preference is None:
+        preference = UserPreference()
     return {
         'themeName': preference.theme_name,
         'language': preference.language,
@@ -98,19 +106,55 @@ def _user_preferences_payload(user: User) -> dict:
     }
 
 
+def _preference_for_user(user: User) -> UserPreference | None:
+    try:
+        return user.preference
+    except UserPreference.DoesNotExist:
+        return None
+
+
+def _user_preferences_payload(user: User) -> dict:
+    return _preference_payload(_preference_for_user(user))
+
+
+def _preferences_payloads_for_users(user_ids: list[int]) -> dict[int, dict]:
+    rows = {
+        preference.user_id: preference
+        for preference in UserPreference.objects.filter(user_id__in=user_ids)
+    }
+    return {user_id: _preference_payload(rows.get(user_id)) for user_id in user_ids}
+
+
 def _user_group_names(user: User, company: Company) -> list[str]:
     return effective_group_display_names_for_user(user, company)
 
 
 def _admin_user_group_rows(user: User, company: Company) -> list[dict]:
-    group_ids = effective_group_ids_for_user(user, company)
-    if not group_ids:
-        return []
-    return list(
-        CompanyGroup.objects.filter(company=company, pk__in=group_ids)
-        .values('id', 'display_name')
-        .order_by('display_name')
-    )
+    return _admin_user_group_rows_for_users([user.pk], company).get(user.pk, [])
+
+
+def _admin_user_group_rows_for_users(
+    user_ids: list[int],
+    company: Company,
+) -> dict[int, list[dict]]:
+    ids_by_user = effective_group_ids_for_users(user_ids, company)
+    all_group_ids: set[int] = set()
+    for group_ids in ids_by_user.values():
+        all_group_ids.update(group_ids)
+    rows_by_id: dict[int, dict] = {}
+    if all_group_ids:
+        for row in (
+            CompanyGroup.objects.filter(company=company, pk__in=all_group_ids)
+            .values('id', 'display_name')
+            .order_by('display_name')
+        ):
+            rows_by_id[row['id']] = row
+    result: dict[int, list[dict]] = {}
+    for user_id, group_ids in ids_by_user.items():
+        rows = [rows_by_id[group_id] for group_id in group_ids if group_id in rows_by_id]
+        rows.sort(key=lambda row: row['display_name'])
+        result[user_id] = rows
+    return result
 
 
 def _user_display_initials(user: User, full_name: str = '') -> str:

@@ -128,7 +128,11 @@ class ShellUIUserView(APIView):
         company, company_err = _required_company_from_request(request, user=user)
         if company_err:
             return company_err
-        user = User.objects.select_related('activity').get(pk=user.pk)
+        user = (
+            User.objects.select_related('activity', 'preference')
+            .prefetch_related('socialaccount_set')
+            .get(pk=user.pk)
+        )
         cache_key = f"shellui:user_metadata:{user.id}"
         user_metadata = cache.get(cache_key) or {
             'name': user.get_full_name() or user.get_username(),

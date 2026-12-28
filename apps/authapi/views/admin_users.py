@@ -29,10 +29,7 @@ from apps.companies.access import (
     notify_user_access_enabled,
     set_company_access,
 )
-from apps.companies.models import (
-    Company,
-    CompanyGroup,
-)
+from apps.companies.models import CompanyGroup
 
 from ..account_lifecycle import delete_user_for_company
 from ..models import UserPreference
@@ -57,43 +54,8 @@ from .access import (
     _is_user_company_owner,
     _require_staff_or_company_owner,
 )
-from .user_helpers import (
-    _admin_user_group_rows,
-    _enrich_user_metadata_avatar,
-    _last_seen_at_for_user,
-    _user_preferences_payload,
-)
-
-
-def _admin_user_payload(user: User, company: Company) -> dict:
-    cache_key = f"shellui:user_metadata:{user.id}"
-    user_metadata = cache.get(cache_key) or {
-        'name': user.get_full_name() or user.get_username(),
-        'full_name': user.get_full_name() or user.get_username(),
-        'avatar_url': None,
-        'is_staff': bool(user.is_staff),
-    }
-    user_metadata['is_staff'] = bool(user.is_staff)
-    user_metadata['is_company_owner'] = _is_user_company_owner(user, company)
-    user_metadata['is_company_admin'] = False
-    user_metadata['shelluiPreferences'] = _user_preferences_payload(user)
-    group_rows = _admin_user_group_rows(user, company)
-    user_metadata['groups'] = [row['display_name'] for row in group_rows]
-    user_metadata['last_seen_at'] = _last_seen_at_for_user(user)
-    _enrich_user_metadata_avatar(user, user_metadata)
-    # `is_active` here means company membership access for this tenant (not User.is_active).
-    return {
-        'id': user.id,
-        'email': user.email,
-        'username': user.username,
-        'first_name': user.first_name or '',
-        'last_name': user.last_name or '',
-        'is_staff': user.is_staff,
-        'is_company_owner': _is_user_company_owner(user, company),
-        'is_active': is_company_access_enabled(company, user),
-        'groups': group_rows,
-        'user_metadata': user_metadata,
-    }
+from .admin_user_list import _admin_user_payload, admin_user_payloads_for_page
+from .user_helpers import _user_preferences_payload
 
 
 @extend_schema_view(
@@ -134,7 +96,11 @@ class ShellUIAdminUserListView(APIView):
             )
 
         qs = (
-            User.objects.filter(companies=company).distinct().order_by('-id').select_related('activity').prefetch_related('groups')
+            User.objects.filter(companies=company)
+            .distinct()
+            .order_by('-id')
+            .select_related('activity', 'preference')
+            .prefetch_related('socialaccount_set')
         )
         if q:
             q_filter = (
@@ -149,7 +115,7 @@ class ShellUIAdminUserListView(APIView):
 
         total = qs.count()
         start = (page - 1) * page_size
-        results = [_admin_user_payload(u, company) for u in qs[start : start + page_size]]
+        results = admin_user_payloads_for_page(list(qs[start : start + page_size]), company)
         return Response(
             {
                 'count': total,
@@ -193,7 +159,11 @@ class ShellUIAdminUserDetailView(APIView):
         if err:
             return err
         try:
-            target = User.objects.select_related('activity').get(pk=pk, companies=company)
+            target = (
+                User.objects.select_related('activity', 'preference')
+                .prefetch_related('socialaccount_set')
+                .get(pk=pk, companies=company)
+            )
         except User.DoesNotExist:
             return Response({'error': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(_admin_user_payload(target, company))
