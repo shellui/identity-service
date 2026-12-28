@@ -88,6 +88,10 @@ class StandalonePathTests(TestCase):
         company = Company.objects.create(name='Acme', slug='acme')
         app = SocialApp.objects.create(provider='github', name='GitHub', client_id='cid', secret='csecret')
         CompanyOAuthClient.objects.create(company=company, social_app=app, is_active=True)
+        google_app = SocialApp.objects.create(
+            provider='google', name='Google', client_id='gid', secret='gsecret'
+        )
+        CompanyOAuthClient.objects.create(company=company, social_app=google_app, is_active=True)
         CompanyOAuthRedirect.objects.create(company=company, base_url='http://127.0.0.1:8765', is_active=True)
         with override_settings(OAUTH_ALLOW_LOOPBACK_REDIRECTS=True, SHELLUI_INSTANCE_ROLE='region'):
             response = self.client.get(

@@ -83,6 +83,8 @@ PROVIDER_NOTES: dict[str, list[str]] = {
     ],
     'github': [
         'Create an OAuth app and paste the callback URL as the **Authorization callback URL**.',
+        'GitHub skips the identity-service account confirmation page by default, because GitHub already shows its own account picker. '
+        'Change this with `OAUTH_SKIP_CONFIRM_PROVIDERS`, see [OAuth login](oauth-login.md#skip-the-confirmation-page).',
     ],
     'gitlab': [
         'Leave `gitlab_url` empty for gitlab.com. For a self-hosted GitLab, set its base URL.',

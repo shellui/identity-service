@@ -11,7 +11,7 @@ identity-service owns the whole OAuth flow. Provider apps call back to one fixed
 The shell (or `shellui login` in the CLI) only talks to identity-service. The shell destination, `redirect_to`, travels in a signed OAuth `state` value, never in the provider callback URL:
 
 1. The shell opens `GET /api/v1/authorize` with `company_id`, `redirect_to`, `code_challenge`, `code_challenge_method=S256`, and optionally `provider`.
-2. Without `provider`, identity-service shows a sign-in method picker, even when the company has a single method.
+2. Without `provider`, identity-service starts the only enabled method. When several methods are enabled, it shows a sign-in method picker.
 3. identity-service redirects to the provider with `redirect_uri` set to its own `/api/v1/oauth/callback` and a signed `state`.
 4. The provider returns to `/api/v1/oauth/callback`. identity-service exchanges the code server-side.
 5. identity-service shows an account confirmation page. The user can continue, switch provider, or switch account. Some providers skip this step, see [Skip the confirmation page](#skip-the-confirmation-page).
@@ -36,11 +36,11 @@ The provider homepage or application URL can still be your shell, for example `h
 
 ## Skip the confirmation page
 
-After the callback, identity-service shows a confirmation page so the user can check which account they used. Google skips it by default, because Google already shows its own consent screen and account picker. `OAUTH_SKIP_CONFIRM_PROVIDERS` controls the list:
+After the callback, identity-service shows a confirmation page so the user can check which account they used. Google and GitHub skip it by default, because each already shows its own account picker. `OAUTH_SKIP_CONFIRM_PROVIDERS` controls the list:
 
 | Value | Behavior |
 | --- | --- |
-| Unset | `google` skips the confirmation page |
+| Unset | `google` and `github` skip the confirmation page |
 | `google,microsoft` | Each listed provider skips it. Use catalog IDs from [OAuth providers](oauth-providers.md) |
 | Empty (`OAUTH_SKIP_CONFIRM_PROVIDERS=`) | Every provider shows it |
 
@@ -173,7 +173,7 @@ To block login CSRF, `/api/v1/authorize` stores a random nonce in the `shellui_o
 
 | Endpoint | Role |
 | --- | --- |
-| `GET /api/v1/authorize` | Start sign-in, with an optional method picker |
+| `GET /api/v1/authorize` | Start sign-in. A method picker appears only when several providers are enabled and `provider` is omitted |
 | `GET /api/v1/oauth/callback` | Provider callback and confirmation page |
 | `POST /api/v1/oauth/confirm` | Finish sign-in after confirmation |
 | `GET /api/v1/oauth/confirm?action=switch&confirm_token=…` | Restart OAuth with the account picker (Google, Microsoft) |
