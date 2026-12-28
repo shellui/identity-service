@@ -29,6 +29,11 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 - GitHub joins Google on the default `OAUTH_SKIP_CONFIRM_PROVIDERS` list. The confirmation page still appears when the email is missing, a placeholder, or unverified. An explicit env value still replaces the default.
 - The method picker and OAuth confirmation page render in English or French from `Accept-Language`.
 
+### 🐛 Bug Fixes
+
+- `GET /api/v1/users` loads owners, memberships, groups, and preferences for the page in bulk. Query count stays the same as the page grows. Missing `UserPreference` rows return the default theme, language, region, and color scheme. The handler does not insert preference rows on read.
+- `GET /api/v1/user` returns those same preference defaults in memory when no `UserPreference` row exists, and does not write on read.
+
 ### 🚨 Changed
 
 - End-user login screens no longer show the Shellui header bar or logo. The method picker, OAuth confirmation, magic link, sign-in error, desktop return, and signed-out pages keep a centered card. CLI, MCP, staff admin, and the homepage still show the Shellui Identity header. See [OAuth login](docs/oauth-login.md).
