@@ -40,7 +40,6 @@ def _href_by_id(page: str, element_id: str) -> str:
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     AUTH_RATE_LIMIT_ENABLED=False,
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
-    OAUTH_TOKEN_DELIVERY='code',
 )
 class BrowserOAuthErrorPageTests(TestCase):
     def setUp(self):

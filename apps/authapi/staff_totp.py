@@ -47,21 +47,6 @@ def totp_match_step(secret: str, code: str | None, *, now: int | None = None, wi
     return matched
 
 
-def totp_matches(secret: str, code: str | None, *, now: int | None = None, window: int = 1, step: int = 30) -> bool:
-    cleaned = normalize_totp_code(code)
-    if len(cleaned) != 6 or not secret:
-        return False
-    moment = int(time.time()) if now is None else int(now)
-    counter = moment // step
-    for skew in range(-window, window + 1):
-        if skew < 0 and counter + skew < 0:
-            continue
-        expected = totp_at(secret, counter + skew)
-        if hmac.compare_digest(expected, cleaned):
-            return True
-    return False
-
-
 def provisioning_uri(secret: str, username: str, *, issuer: str = 'Shellui') -> str:
     label = quote(f'{issuer}:{username}')
     return (
