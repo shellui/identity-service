@@ -80,7 +80,7 @@ from .oauth_browser_helpers import (
         summary='Handle OAuth callback and issue Shellui tokens',
         description=(
             'Consume provider callback (code + signed state), exchange code for provider token, '
-            'resolve user profile, and redirect to redirect_to with Shellui tokens in the URL hash.'
+            'resolve user profile, and continue to the confirmation page or a one-time session code.'
         ),
         auth=[],
         parameters=[
@@ -100,7 +100,7 @@ from .oauth_browser_helpers import (
             ),
         ],
         responses={
-            302: OpenApiResponse(description='Redirect to frontend with auth payload in URL fragment'),
+            302: OpenApiResponse(description='Redirect to redirect_to with a one-time shellui_auth_code'),
             400: OpenApiResponse(description='Missing/invalid callback parameters or provider exchange failure'),
         },
     ),
@@ -420,7 +420,6 @@ class ShellUIOAuthCallbackView(APIView):
                 avatar_url=avatar_url,
                 client_tz=client_tz,
                 client_dev=client_dev,
-                token_delivery=state_payload.get('token_delivery'),
                 code_challenge=state_payload.get('code_challenge'),
             )
         return _render_oauth_confirm_page(
@@ -433,6 +432,5 @@ class ShellUIOAuthCallbackView(APIView):
             company_oauth_client_id=company_oauth_client_id,
             client_tz=client_tz,
             client_dev=client_dev,
-            token_delivery=state_payload.get('token_delivery'),
             code_challenge=state_payload.get('code_challenge'),
         )

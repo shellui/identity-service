@@ -1,20 +1,12 @@
-"""OAuth token delivery, magic links, social provider scopes, and CORS."""
+"""OAuth session codes, magic links, social provider scopes, and CORS."""
 
 import os
 
 from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.core import SHELLUI_INSTANCE_ROLE
-from config.settings.env import _env_bool, _env_str
+from config.settings.env import _env_bool
 
-# OAuth token delivery after login: ``code`` (one-time exchange, default) or ``fragment`` (legacy).
-_oauth_delivery = _env_str('OAUTH_TOKEN_DELIVERY', 'code').lower()
-if _oauth_delivery not in {'code', 'fragment'}:
-    raise ImproperlyConfigured(
-        'OAUTH_TOKEN_DELIVERY must be "code" or "fragment". '
-        f'Got: {_oauth_delivery!r}'
-    )
-OAUTH_TOKEN_DELIVERY = _oauth_delivery
 OAUTH_SESSION_CODE_TTL_SECONDS = int(os.getenv('OAUTH_SESSION_CODE_TTL_SECONDS', '120') or '120')
 
 MAGIC_LINK_ENABLED = _env_bool('MAGIC_LINK_ENABLED', True)

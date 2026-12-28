@@ -58,18 +58,6 @@ def _resolve_auth_provider_for_jwt(
     return 'refresh'
 
 
-def _resolve_token_delivery(*, request=None, stored: str | None = None) -> str:
-    for candidate in (
-        stored,
-        request.GET.get('token_delivery') if request is not None else None,
-    ):
-        if isinstance(candidate, str):
-            normalized = candidate.strip().lower()
-            if normalized in {'code', 'fragment'}:
-                return normalized
-    return settings.OAUTH_TOKEN_DELIVERY
-
-
 def _refuse_deleting_company(company: Company) -> None:
     """No new tokens for a company flagged for deletion."""
     from apps.companies.deletion import is_company_deleting

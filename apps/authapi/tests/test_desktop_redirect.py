@@ -50,7 +50,6 @@ def _return_href(page: str) -> str:
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
     MAGIC_LINK_ENABLED=True,
     JWT_ISSUER='https://auth.example.com',
@@ -483,7 +482,6 @@ class DesktopRedirectApiTests(TestCase):
         self.assertIn('access_token', session.data)
         self.assertNotIn(VERIFIER, str(session.data))
 
-    @override_settings(OAUTH_TOKEN_DELIVERY='fragment')
     @patch(
         'apps.authapi.oauth_user._fetch_github_verified_primary_email',
         return_value=('member@example.com', True),
@@ -496,13 +494,12 @@ class DesktopRedirectApiTests(TestCase):
         'apps.authapi.views.fetch_provider_userinfo',
         return_value={'id': 1, 'login': 'member', 'email': 'member@example.com', 'name': 'Member'},
     )
-    def test_desktop_ignores_fragment_delivery(self, _userinfo, _exchange, _gh):
+    def test_desktop_returns_session_code(self, _userinfo, _exchange, _gh):
         state, _nonce = build_oauth_state(
             provider='github',
             redirect_to=DESKTOP,
             company_id=self.company.id,
             company_oauth_client_id=self.oauth_client.id,
-            token_delivery='fragment',
             code_challenge=CHALLENGE,
         )
         callback = self._oauth_callback(state)
@@ -1025,6 +1022,12 @@ class DesktopRedirectApiTests(TestCase):
         )
         self.assertEqual(missing.status_code, 400)
         self.assertEqual(missing.data['error_code'], 'pkce_required')
+        web_missing = self.client.get(
+            '/api/v1/providers/github/authorize/',
+            {'company_id': self.company.id, 'redirect_uri': WEB},
+        )
+        self.assertEqual(web_missing.status_code, 400)
+        self.assertEqual(web_missing.data['error_code'], 'pkce_required')
         ok = self.client.get(
             '/api/v1/providers/github/authorize/',
             {
@@ -1041,7 +1044,6 @@ class DesktopRedirectApiTests(TestCase):
 @override_settings(
     SECRET_KEY='test-secret-saml-desktop',
     DEBUG=True,
-    OAUTH_TOKEN_DELIVERY='code',
     ALLOWED_HOSTS=['identity.test.example', 'testserver', 'localhost', '127.0.0.1'],
     AUTH_RATE_LIMIT_ENABLED=False,
 )

@@ -40,7 +40,6 @@ from ..provider_registry import resolve_catalog_slug
 from ..throttling import rate_limit
 
 from .access import _required_company_from_request
-from .tokens import _resolve_token_delivery
 from .oauth_http import _shellui_oauth_bounce_or_json
 from .oauth_client_lookup import (
     _enabled_oauth_providers,
@@ -206,7 +205,6 @@ class ShellUIAuthorizeView(APIView):
                 error_code='provider_oauth_misconfigured',
             )
         switch_account = str(request.GET.get('switch_account', '')).strip().lower() in ('1', 'true', 'yes')
-        token_delivery = _resolve_token_delivery(request=request)
         state, state_nonce = build_oauth_state(
             provider=provider,
             redirect_to=redirect_to,
@@ -214,7 +212,6 @@ class ShellUIAuthorizeView(APIView):
             company_oauth_client_id=company_oauth_client_id,
             client_timezone=client_tz or None,
             client_device_id=client_dev,
-            token_delivery=token_delivery,
             code_challenge=code_challenge or None,
         )
         resolved_oauth = resolve_oauth_client(

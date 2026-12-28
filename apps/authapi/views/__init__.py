@@ -32,7 +32,6 @@ from .tokens import (
     _issue_tokens,
     _refuse_deleting_company,
     _resolve_auth_provider_for_jwt,
-    _resolve_token_delivery,
     _shellui_access_token_setup_claims,
 )
 from .user_helpers import (
@@ -88,7 +87,6 @@ from .oauth_admin_helpers import (
     _public_extra_settings_for_app,
 )
 from .oauth_browser_helpers import (
-    _build_callback_redirect,
     _build_oauth_login_redirect,
     _build_shellui_authorize_url,
     _finalize_shellui_oauth_login,
@@ -189,7 +187,6 @@ __all__ = [
     '_normalize_avatar_url',
     '_resolve_avatar_url_for_jwt',
     '_resolve_auth_provider_for_jwt',
-    '_resolve_token_delivery',
     '_refuse_deleting_company',
     '_issue_tokens',
     '_shellui_access_token_setup_claims',
@@ -235,7 +232,6 @@ __all__ = [
     '_oauth_social_app_link_response',
     '_oauth_social_app_manage_response',
     '_public_extra_settings_for_app',
-    '_build_callback_redirect',
     '_build_oauth_login_redirect',
     '_provider_display_label',
     '_build_shellui_authorize_url',

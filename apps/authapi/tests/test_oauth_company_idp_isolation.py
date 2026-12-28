@@ -44,7 +44,6 @@ _gitlab_migration = importlib.import_module('apps.authapi.migrations.0015_scope_
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
     OAUTH_SKIP_CONFIRM_PROVIDERS=['okta', 'auth0', 'gitlab', 'keycloak', 'slack', 'openid_connect'],
 )
 class CompanyIdpIsolationTests(TestCase):

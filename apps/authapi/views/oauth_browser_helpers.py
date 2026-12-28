@@ -26,27 +26,12 @@ from ..oauth_session_code import (
 )
 
 from .common import User
-from .tokens import (
-    _issue_shellui_tokens,
-    _resolve_token_delivery,
-)
+from .tokens import _issue_shellui_tokens
 from .user_helpers import (
     _notify_user_logged_in_for_oauth,
     _user_display_initials,
 )
 from .oauth_client_lookup import _enabled_oauth_providers
-
-
-def _build_callback_redirect(redirect_to: str, payload: dict, provider: str) -> str:
-    params = {
-        'access_token': payload['access_token'],
-        'refresh_token': payload['refresh_token'],
-        'token_type': payload['token_type'],
-        'expires_at': str(payload['expires_at']),
-        'expires_in': str(payload['expires_in']),
-        'provider': provider,
-    }
-    return f"{redirect_to}#{urlencode(params)}"
 
 
 def _build_oauth_login_redirect(
@@ -56,14 +41,9 @@ def _build_oauth_login_redirect(
     redirect_to: str,
     payload: dict,
     provider: str,
-    token_delivery: str,
     code_challenge: str | None = None,
 ) -> str:
     challenge = (code_challenge or '').strip()
-    # Tokens are never put in the URL fragment. ``token_delivery=fragment`` and
-    # ``OAUTH_TOKEN_DELIVERY=fragment`` fall back to the one-time code, which
-    # needs PKCE. Otherwise fragment delivery would skip the PKCE check (#99).
-    del token_delivery
     # http(s) code delivery is bound the same way. Do not issue a code that
     # can be redeemed with only the query string.
     if not challenge:
@@ -200,7 +180,6 @@ def _finalize_shellui_oauth_login(
     avatar_url: str | None,
     client_tz: str = '',
     client_dev: str | None = None,
-    token_delivery: str | None = None,
     code_challenge: str | None = None,
 ) -> HttpResponse:
     from apps.agents.mcp_signin import finish_mcp_signin, is_mcp_signin_redirect
@@ -259,14 +238,12 @@ def _finalize_shellui_oauth_login(
         client_timezone=client_tz,
         client_device_id=client_dev,
     )
-    delivery_mode = _resolve_token_delivery(request=request, stored=token_delivery)
     location = _build_oauth_login_redirect(
         user=user,
         company=company,
         redirect_to=redirect_to,
         payload=payload,
         provider=provider,
-        token_delivery=delivery_mode,
         code_challenge=code_challenge,
     )
     return client_redirect_response(
@@ -288,7 +265,6 @@ def _render_oauth_confirm_page(
     client_tz: str = '',
     client_dev: str | None = None,
     error_message: str | None = None,
-    token_delivery: str | None = None,
     code_challenge: str | None = None,
 ):
     confirm_token = build_oauth_confirm_token(
@@ -300,7 +276,6 @@ def _render_oauth_confirm_page(
         company_oauth_client_id=company_oauth_client_id,
         client_timezone=client_tz or None,
         client_device_id=client_dev,
-        token_delivery=token_delivery,
         code_challenge=code_challenge,
     )
     confirm_url = request.build_absolute_uri(reverse('shellui-oauth-confirm'))

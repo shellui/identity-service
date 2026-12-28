@@ -88,7 +88,6 @@ class SAMLACSSecurityTests(TestCase):
                 payload={
                     'company_id': self.company.id,
                     'redirect_to': 'https://shell.example.com/callback',
-                    'token_delivery': 'code',
                 },
             )
         acs_url = reverse('shellui-saml-acs', kwargs={'organization_slug': self.app.client_id})
@@ -218,7 +217,6 @@ class SAMLACSSecurityTests(TestCase):
             payload={
                 'company_id': self.company.id,
                 'redirect_to': 'https://shell.example.com/callback',
-                'token_delivery': 'code',
             },
         )
         saml_b = build_signed_saml_response(
@@ -260,7 +258,6 @@ class SAMLACSSecurityTests(TestCase):
             payload={
                 'company_id': self.company.id,
                 'redirect_to': 'https://shell.example.com/callback',
-                'token_delivery': 'code',
             },
         )
         saml = build_signed_saml_response(

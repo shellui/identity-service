@@ -15,6 +15,7 @@ from apps.actions.models import EventLog
 from apps.agents.models import McpOAuthClient
 from apps.authapi.client_pkce import s256_challenge
 from apps.authapi.magic_link import create_magic_link_token
+from apps.authapi.tests.pkce_constants import CHALLENGE, VERIFIER
 from apps.authapi.models import RefreshTokenSession
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthRedirect
@@ -62,6 +63,7 @@ class IdentityBrowserSessionTests(TestCase):
             email=account.email,
             redirect_to=self.redirect_to,
             user=account,
+            code_challenge=CHALLENGE,
         )
         return raw
 
@@ -89,7 +91,7 @@ class IdentityBrowserSessionTests(TestCase):
         raw_api = self._magic_link()
         payload = api.post(
             '/api/v1/magic-link/verify',
-            {'token': raw_api, 'company_id': self.company.id},
+            {'token': raw_api, 'company_id': self.company.id, 'code_verifier': VERIFIER},
             format='json',
         )
         self.assertEqual(payload.status_code, 200, payload.content)

@@ -27,7 +27,7 @@ from apps.actions.models import ActionOutbox, ActionRule, EventLog
 from apps.authapi.magic_link import create_magic_link_token, sign_in_page_url
 from apps.authapi.models import MagicLinkToken
 from apps.authapi.tests.test_oauth_google_id_token_callback import GoogleIdTokenCallbackTests, _google_mock_routes
-from apps.authapi.tests.pkce_constants import PKCE_BODY
+from apps.authapi.tests.pkce_constants import CHALLENGE, PKCE_BODY, VERIFIER
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthRedirect
 
@@ -252,6 +252,7 @@ class StaffMagicLinkVerifyTests(_Base):
             email=email or user.email,
             redirect_to=REDIRECT_TO,
             user=user,
+            code_challenge=CHALLENGE,
         )
         return raw
 
@@ -265,7 +266,7 @@ class StaffMagicLinkVerifyTests(_Base):
         self._make_staff_quietly(self.member)
         response = APIClient().post(
             f'/api/v1/magic-link/verify?company_id={self.company.id}',
-            {'token': raw, 'company_id': self.company.id},
+            {'token': raw, 'company_id': self.company.id, 'code_verifier': VERIFIER},
             format='json',
         )
         self.assertEqual(response.status_code, 403, response.data)
@@ -284,7 +285,7 @@ class StaffMagicLinkVerifyTests(_Base):
         self._make_staff_quietly(self.member, is_superuser=True)
         response = APIClient().post(
             f'/api/v1/magic-link/verify?company_id={self.company.id}',
-            {'token': raw, 'company_id': self.company.id},
+            {'token': raw, 'company_id': self.company.id, 'code_verifier': VERIFIER},
             format='json',
         )
         self.assertEqual(response.status_code, 403)
@@ -296,7 +297,7 @@ class StaffMagicLinkVerifyTests(_Base):
         User.objects.filter(pk=staff.pk).update(is_staff=True)
         response = APIClient().post(
             f'/api/v1/magic-link/verify?company_id={self.company.id}',
-            {'token': raw, 'company_id': self.company.id},
+            {'token': raw, 'company_id': self.company.id, 'code_verifier': VERIFIER},
             format='json',
         )
         self.assertEqual(response.status_code, 403)
@@ -349,7 +350,7 @@ class StaffMagicLinkVerifyTests(_Base):
         raw = self._token(self.member)
         response = APIClient().post(
             f'/api/v1/magic-link/verify?company_id={self.company.id}',
-            {'token': raw, 'company_id': self.company.id},
+            {'token': raw, 'company_id': self.company.id, 'code_verifier': VERIFIER},
             format='json',
         )
         self.assertEqual(response.status_code, 200, response.data)
@@ -429,7 +430,6 @@ class StaffOtherSignInMethodsTests(_Base):
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
     OAUTH_SKIP_CONFIRM_PROVIDERS=['google'],
 )
 class StaffOAuthLoginTests(TestCase):

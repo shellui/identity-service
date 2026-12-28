@@ -17,7 +17,6 @@ from apps.companies.models import Company, CompanyOAuthClient, CompanyOAuthRedir
 @override_settings(
     SECRET_KEY='test-secret-saml-login',
     DEBUG=True,
-    OAUTH_TOKEN_DELIVERY='code',
     ALLOWED_HOSTS=['identity.test.example', 'testserver', 'localhost', '127.0.0.1'],
 )
 class SAMLLoginSecurityTests(TestCase):
@@ -96,7 +95,7 @@ class SAMLLoginSecurityTests(TestCase):
             HTTP_HOST=self.http_host,
         )
 
-    def _stashed_token_delivery(self) -> str:
+    def _stashed_payload(self) -> dict:
         import hashlib
 
         from django.core.cache import cache
@@ -104,14 +103,11 @@ class SAMLLoginSecurityTests(TestCase):
         request_id = self.client.session[SHELLUI_SAML_AUTHN_REQUEST_SESSION_KEY]
         digest = hashlib.sha256(str(request_id).encode('utf-8')).hexdigest()
         payload = cache.get(f'{SAML_REQUEST_ID_PREFIX}{digest}')
-        return str(payload.get('token_delivery'))
+        return payload or {}
 
-    def test_login_stores_fragment_token_delivery_like_authorize(self):
+    def test_login_ignores_token_delivery_query(self):
         response = self._login(token_delivery='fragment')
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self._stashed_token_delivery(), 'fragment')
-
-    def test_login_ignores_unknown_token_delivery(self):
-        response = self._login(token_delivery='cookie')
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(self._stashed_token_delivery(), 'code')
+        payload = self._stashed_payload()
+        self.assertNotIn('token_delivery', payload)
+        self.assertEqual(payload.get('code_challenge'), CHALLENGE)

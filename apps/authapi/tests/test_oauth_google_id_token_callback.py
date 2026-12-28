@@ -52,7 +52,6 @@ def _google_mock_routes(*, client_id: str, signing, sub: str, email: str, issuer
     ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'],
     OAUTH_ALLOW_LOOPBACK_REDIRECTS=True,
     AUTH_RATE_LIMIT_ENABLED=False,
-    OAUTH_TOKEN_DELIVERY='code',
     OAUTH_SKIP_CONFIRM_PROVIDERS=['google'],
 )
 class GoogleIdTokenCallbackTests(TestCase):
