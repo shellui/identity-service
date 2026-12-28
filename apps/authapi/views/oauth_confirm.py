@@ -24,8 +24,10 @@ from apps.companies.access import (
 from apps.companies.models import Company
 from apps.companies.redirect_allowlist import validate_redirect_to_for_company
 
+from ..browser_oauth import confirm_error_code
 from ..oauth_confirm import parse_oauth_confirm_token
 from ..serializers import ShellUIOpenAPISerializer
+from ..signin_error import request_wants_html, signin_error_response
 from ..throttling import rate_limit
 
 from .common import User
@@ -35,6 +37,29 @@ from .oauth_browser_helpers import (
     _finalize_shellui_oauth_login,
     _render_oauth_confirm_page,
 )
+
+
+def _confirm_failure(
+    request,
+    message: str,
+    *,
+    error_code: str,
+    status_code: int = status.HTTP_400_BAD_REQUEST,
+    company: Company | None = None,
+    redirect_to: str | None = None,
+):
+    """JSON for API clients. The unbranded HTML page for a browser."""
+    if not request_wants_html(request):
+        return Response({'error': message}, status=status_code)
+    return signin_error_response(
+        request,
+        message=message,
+        error_code=error_code,
+        status_code=status_code,
+        company=company,
+        redirect_to=redirect_to,
+        json_body={'error': message},
+    )
 
 
 @extend_schema_view(
@@ -68,14 +93,28 @@ class ShellUIOAuthConfirmView(APIView):
 
     def get(self, request):
         if str(request.GET.get('action', '')).strip().lower() != 'switch':
-            return Response({'error': 'Invalid action.'}, status=status.HTTP_400_BAD_REQUEST)
+            return _confirm_failure(
+                request,
+                'Invalid action.',
+                error_code='oauth_confirm_missing',
+            )
         payload, err = parse_oauth_confirm_token(request.GET.get('confirm_token'))
         if err or not payload:
-            return Response({'error': err or 'Invalid confirmation.'}, status=status.HTTP_400_BAD_REQUEST)
+            message = err or 'Invalid confirmation.'
+            return _confirm_failure(
+                request,
+                message,
+                error_code=confirm_error_code(message, missing=not request.GET.get('confirm_token')),
+            )
         try:
             company = Company.objects.get(pk=int(payload['company_id']))
         except Company.DoesNotExist:
-            return Response({'error': 'Company not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _confirm_failure(
+                request,
+                'Company not found.',
+                error_code='callback_company',
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
         provider = payload['provider']
         company_oauth_client_id = payload.get('company_oauth_client_id')
         redirect_to, rerr = validate_redirect_to_for_company(
@@ -84,10 +123,21 @@ class ShellUIOAuthConfirmView(APIView):
             redirect_to_raw=payload['redirect_to'],
         )
         if rerr or not redirect_to:
-            return Response({'error': rerr or 'Invalid redirect.'}, status=status.HTTP_400_BAD_REQUEST)
+            return _confirm_failure(
+                request,
+                rerr or 'Invalid redirect.',
+                error_code='redirect_not_allowed',
+                company=company,
+            )
         company_oauth_client_id = payload.get('company_oauth_client_id')
         if provider not in _enabled_oauth_providers(company):
-            return Response({'error': 'Provider not enabled.'}, status=status.HTTP_400_BAD_REQUEST)
+            return _confirm_failure(
+                request,
+                'Provider not enabled.',
+                error_code='provider_disabled',
+                company=company,
+                redirect_to=redirect_to,
+            )
         authorize_params = {
             'provider': provider,
             'company_id': str(company.id),
@@ -107,17 +157,33 @@ class ShellUIOAuthConfirmView(APIView):
             authorize_params['code_challenge_method'] = 'S256'
         authorize_path = f"{reverse('shellui-authorize')}?{urlencode(authorize_params)}"
         return HttpResponseRedirect(request.build_absolute_uri(authorize_path))
+
     def post(self, request):
         payload, err = parse_oauth_confirm_token(request.POST.get('confirm_token'))
         if err or not payload:
-            return Response({'error': err or 'Invalid confirmation.'}, status=status.HTTP_400_BAD_REQUEST)
+            message = err or 'Invalid confirmation.'
+            return _confirm_failure(
+                request,
+                message,
+                error_code=confirm_error_code(message, missing=not request.POST.get('confirm_token')),
+            )
         try:
             user = User.objects.get(pk=int(payload['user_id']))
             company = Company.objects.get(pk=int(payload['company_id']))
         except User.DoesNotExist:
-            return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _confirm_failure(
+                request,
+                'User not found.',
+                error_code='oauth_confirm_invalid',
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
         except Company.DoesNotExist:
-            return Response({'error': 'Company not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _confirm_failure(
+                request,
+                'Company not found.',
+                error_code='callback_company',
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
 
         provider = payload['provider']
         redirect_to, rerr = validate_redirect_to_for_company(

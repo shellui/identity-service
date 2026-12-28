@@ -23,6 +23,15 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ## [Unreleased]
 
+### 🐛 Bug Fixes
+
+- Browser OAuth routes under `/api/` show the unbranded sign-in error page for CSRF failures, 429 responses, and invalid confirmation tokens. Clients that send `Accept: application/json` still get JSON.
+- The sign-in error page maps `oauth_identity_failed` and the other authorize error codes to a specific message.
+
+### 🔒 Security
+
+- The sign-in error page can show **Back to the app** for an allowlisted `http` or `https` redirect. The link is checked against the company redirect allowlist, so an unlisted origin never becomes the return URL.
+
 ### 🚨 Changed
 
 - End-user login screens no longer show the Shellui header bar or logo. The method picker, OAuth confirmation, magic link, sign-in error, desktop return, and signed-out pages keep a centered card. CLI, MCP, staff admin, and the homepage still show the Shellui Identity header. See [OAuth login](docs/oauth-login.md).

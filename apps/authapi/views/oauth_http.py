@@ -47,8 +47,8 @@ def _shellui_oauth_bounce_or_json(
 ):
     """
     Loopback targets bounce back to the shell. A browser gets an HTML error page.
-    API clients (Accept: application/json) still get JSON. The page has a desktop
-    return link only when the redirect scheme is registered for the company.
+    API clients (Accept: application/json) still get JSON. The page has a
+    return link only when the redirect is allowlisted for the company.
     """
     raw = redirect_to_raw if redirect_to_raw is not None else request.GET.get('redirect_to')
     bounce = loopback_client_bounce_url_for_oauth_error(
