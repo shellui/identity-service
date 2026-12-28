@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 from allauth.socialaccount.models import SocialAccount, SocialApp
 from django.contrib.auth import get_user_model
 from django.contrib.sites.models import Site

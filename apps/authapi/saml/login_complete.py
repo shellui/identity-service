@@ -11,7 +11,7 @@ from apps.authapi.oauth import should_skip_oauth_confirm
 from apps.authapi.oauth_social_account import bind_oauth_social_app, compose_social_account_uid
 from apps.authapi.oauth_user import OAuthProfile
 from apps.authapi.provider_registry import catalog_entry_for_social_app
-from apps.authapi.saml.organization import idp_entity_id_from_settings, shellui_company_id_from_app
+from apps.authapi.saml.organization import shellui_company_id_from_app
 from apps.authapi.saml.user_resolution import SAML_EMAIL_CONFLICT, resolve_saml_user
 from apps.companies.access import (
     JoinDecision,

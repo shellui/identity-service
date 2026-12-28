@@ -7,9 +7,8 @@ import json
 import uuid
 from datetime import timedelta
 
-from django.contrib.admin.sites import site as admin_site
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient

@@ -6,7 +6,6 @@ from django.test import RequestFactory, TestCase
 
 from apps.authapi.oauth import build_authorize_url, exchange_code_for_token
 from apps.authapi.oauth_allauth import exchange_allauth_code
-from apps.authapi.oauth_user import extract_oauth_profile, resolve_oauth_user
 from apps.companies.models import Company, CompanyOAuthClient
 
 User = get_user_model()

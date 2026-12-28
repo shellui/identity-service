@@ -1,7 +1,5 @@
-import json
 import logging
 import uuid
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -179,7 +177,6 @@ from .self_service_delete import (
 )
 
 User = get_user_model()
-logger = logging.getLogger(__name__)
 logger = logging.getLogger(__name__)
 
 # Client-supplied user_metadata merges cannot set these; they are derived from Django / company state.

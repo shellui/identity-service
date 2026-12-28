@@ -72,6 +72,7 @@ identity is on [http://localhost:8001](http://localhost:8001). See the [Shellui 
 
 ```bash
 uv sync
+uv run ruff check
 uv run python manage.py migrate
 uv run python manage.py runserver
 uv run python manage.py test
@@ -83,7 +84,7 @@ Releases go to Docker Hub as `shellui/identity-service`. The checklist is in [PU
 
 ## Contributing
 
-Open an issue or a pull request against `develop`. CI runs the tests, a dependency audit, a secret scan, a link check and the docs build. Coding agents start with [AGENTS.md](AGENTS.md).
+Open an issue or a pull request against `develop`. CI runs Ruff, the tests, a dependency audit, a secret scan, a link check and the docs build. Coding agents start with [AGENTS.md](AGENTS.md).
 
 ## Shellui projects
 

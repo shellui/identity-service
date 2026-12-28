@@ -23,6 +23,10 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ## [Unreleased]
 
+### 🏗 Chore
+
+- CI runs `ruff check` on every pull request and push to `main` or `develop`. `uv sync` installs Ruff as a dev dependency. The first pass removes unused imports, unused locals, and a duplicate `logger` assignment.
+
 ### 📚 Documentation
 
 - Docs, `PUBLISH.md`, and the Docker Hub overview pin the current `0.19.2` image instead of `0.12.0`.

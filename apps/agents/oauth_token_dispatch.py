@@ -14,8 +14,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 
 from apps.agents.exchange import GRANT_TYPE as AGENT_EXCHANGE_GRANT, agent_exchange_enabled, handle_agent_token_exchange
-from apps.agents.models import Agent, McpAuthorizationCode, McpOAuthClient
-from apps.agents.oauth_codes import hash_authorization_code, issue_mcp_authorization_code
+from apps.agents.models import McpAuthorizationCode, McpOAuthClient
+from apps.agents.oauth_codes import hash_authorization_code
 from apps.agents.oauth_device import DEVICE_CODE_GRANT, handle_device_code_grant
 from apps.authapi.cli_device import CLI_CLIENT_ID, handle_cli_device_code_grant
 from apps.agents.oauth_redirect import validate_mcp_redirect_uri

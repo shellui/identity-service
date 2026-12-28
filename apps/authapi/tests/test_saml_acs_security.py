@@ -92,7 +92,6 @@ class SAMLACSSecurityTests(TestCase):
                 },
             )
         acs_url = reverse('shellui-saml-acs', kwargs={'organization_slug': self.app.client_id})
-        finish_url = reverse('shellui-saml-finish-acs', kwargs={'organization_slug': self.app.client_id})
         session = self.client.session
         if request_id:
             session[SHELLUI_SAML_AUTHN_REQUEST_SESSION_KEY] = request_id
@@ -571,7 +570,6 @@ class SAMLACSSecurityTests(TestCase):
         self.assertEqual(EventLog.objects.filter(event_type='identity.auth.login.succeeded').count(), 1)
 
     def test_slo_revokes_company_refresh_sessions(self):
-        import xmlsec
         from onelogin.saml2.auth import OneLogin_Saml2_Auth
         from onelogin.saml2.constants import OneLogin_Saml2_Constants
         from onelogin.saml2.utils import OneLogin_Saml2_Utils

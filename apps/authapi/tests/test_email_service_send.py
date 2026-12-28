@@ -12,7 +12,6 @@ from rest_framework.test import APIClient
 
 from apps.actions.email_client import invitation_idempotency_key, magic_link_idempotency_key
 from apps.authapi.models import MagicLinkToken
-from apps.authapi.views import _issue_shellui_tokens
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyInvitation, CompanyOAuthRedirect
 from django.contrib.auth import get_user_model

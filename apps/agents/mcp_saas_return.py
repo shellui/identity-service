@@ -22,7 +22,7 @@ from django.conf import settings
 from apps.authapi.identity_session import establish_identity_session
 from apps.authapi.login_audit import LoginOutcome, record_login_event
 from django.core.cache import cache
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse
 from django.views.decorators.clickjacking import xframe_options_deny
 
 from apps.agents.mcp_signin import is_company_member

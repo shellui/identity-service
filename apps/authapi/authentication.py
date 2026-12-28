@@ -72,18 +72,6 @@ def _reject_revoked_user_refresh(validated) -> None:
 class ShellUIJWTAuthentication(JWTAuthentication):
     """Same as SimpleJWT, but rejects revoked PATs and mismatched ``jti`` / user."""
 
-    def authenticate(self, request):
-        result = super().authenticate(request)
-        if result is None:
-            return None
-        user, validated = result
-        company_id = validated.get('company_id') if hasattr(validated, 'get') else None
-        agent_id = validated.get('agent_id') if hasattr(validated, 'get') else None
-        from config.telemetry import tag_span
-
-        tag_span(company_id=company_id, user_id=getattr(user, 'pk', None), agent_id=agent_id)
-        return result
-
     def get_validated_token(self, raw_token):
         validated = self._decode_with_configured_keys(raw_token)
         if is_access_jti_denied(validated.get('jti')):
