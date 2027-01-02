@@ -23,9 +23,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ## [Unreleased]
 
-### 🏗 Chore
-
-- The test suite uses a fast password hasher and runs in parallel in CI. Passwords in a running service keep PBKDF2.
+## [0.20.0] - 2027-01-02
 
 ### 🐛 Bug Fixes
 
@@ -56,6 +54,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 ### 🏗 Chore
 
 - JWT authentication tags the current OpenTelemetry span with `company_id`, `user_id`, and `agent_id` again. A later `authenticate` method had shadowed that call.
+- The test suite uses a fast password hasher and runs in parallel in CI. Passwords in a running service keep PBKDF2.
 - CI jobs stop after 30 minutes.
 - CI runs `ruff check` on every pull request and push to `main` or `develop`. `uv sync` installs Ruff as a dev dependency. The first pass removes unused imports, unused locals, and a duplicate `logger` assignment.
 - Django settings now live in `config/settings/`, grouped by domain. `DJANGO_SETTINGS_MODULE=config.settings` and existing imports stay the same.
