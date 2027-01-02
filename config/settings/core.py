@@ -163,6 +163,9 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
+# Only loaded by `manage.py test`. It makes password hashing fast there.
+TEST_RUNNER = 'config.test_runner.FastHashDiscoverRunner'
+
 # Branded page for browsers, JSON under /api/ (config/errors.py).
 CSRF_FAILURE_VIEW = 'config.errors.csrf_failure'
 

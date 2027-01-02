@@ -75,8 +75,10 @@ uv sync
 uv run ruff check
 uv run python manage.py migrate
 uv run python manage.py runserver
-uv run python manage.py test
+uv run python manage.py test --parallel
 ```
+
+Leave `REDIS_URL` unset with `--parallel`, or the workers share one cache. Leave out `--parallel` to debug a single test.
 
 To preview the docs site, clone [shellui/shellui](https://github.com/shellui/shellui) next to this repository and run `DOCS_SERVICES=identity pnpm docs:start` there. See [Build the docs site](https://github.com/shellui/shellui/blob/main/docs/docs-site.md).
 

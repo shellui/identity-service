@@ -23,6 +23,10 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ## [Unreleased]
 
+### 🏗 Chore
+
+- The test suite uses a fast password hasher and runs in parallel in CI. Passwords in a running service keep PBKDF2.
+
 ### 🐛 Bug Fixes
 
 - Browser OAuth routes under `/api/` show the unbranded sign-in error page for CSRF failures, 429 responses, and invalid confirmation tokens. Clients that send `Accept: application/json` still get JSON.
