@@ -89,7 +89,7 @@ The shell intersects that list with what the company has enabled, read from `GET
 
 ## Deploy to production
 
-The Docker image defaults to `DEBUG=false` and refuses to start until the production settings are in place. Use the `shellui/identity-service` image with a pinned tag, for example `shellui/identity-service:0.19.2`.
+The Docker image defaults to `DEBUG=false` and refuses to start until the production settings are in place. Use the `shellui/identity-service` image with a pinned tag, for example `shellui/identity-service:0.20.0`.
 
 :::warning Redis is required
 With `DEBUG=false`, the container exits at startup when `REDIS_URL` is unset. Redis backs rate limits, the logout denylist, OAuth and SAML state, and the scheduled jobs.
@@ -98,7 +98,7 @@ With `DEBUG=false`, the container exits at startup when `REDIS_URL` is unset. Re
 Start by generating the settings with the image itself:
 
 ```bash
-docker run --rm shellui/identity-service:0.19.2 \
+docker run --rm shellui/identity-service:0.20.0 \
   python manage.py generate_env --host auth.example.com > identity.env
 ```
 
@@ -121,7 +121,7 @@ To generate only a new signing key, for example to rotate it, the image prints `
 
 ```bash
 docker run --rm -e SECRET_KEY=temporary \
-  shellui/identity-service:0.19.2 python manage.py generate_jwt_keys
+  shellui/identity-service:0.20.0 python manage.py generate_jwt_keys
 ```
 
 In a secret manager or the Coolify UI, paste only the PEM value, without the surrounding quotes. [JWT and JWKS](jwks.md) explains key formats and rotation.
