@@ -542,6 +542,7 @@ class InvitationSignInTests(InvitationTestCase):
             company=self.company,
             email='ada@acme.com',
             redirect_to=f'{APP_URL}login/callback',
+            code_challenge='E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
         )
         self._revoke(invitation_id)
         response = self._verify(raw)

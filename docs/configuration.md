@@ -44,9 +44,8 @@ Behind TLS, also set `CSRF_TRUSTED_ORIGINS` to the full HTTPS URL (for example `
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `OAUTH_TOKEN_DELIVERY` | `code` | `code`: one-time `shellui_auth_code` exchanged with `POST /api/v1/oauth/session`. `fragment` is ignored since 0.9.0: tokens are never sent in the URL fragment |
 | `OAUTH_SESSION_CODE_TTL_SECONDS` | `120` | Lifetime of the one-time code |
-| `OAUTH_SKIP_CONFIRM_PROVIDERS` | `google` | Providers that skip the confirmation page, comma-separated. Set it empty to always show the page |
+| `OAUTH_SKIP_CONFIRM_PROVIDERS` | `google,github` | Providers that skip the confirmation page, comma-separated. Set it empty to always show the page |
 | `OAUTH_ALLOW_LOOPBACK_REDIRECTS` | same as `DEBUG` | Allow `redirect_to` on `localhost`, `127.0.0.1`, and `::1` |
 | `MAGIC_LINK_ENABLED` | `true` | Turns every magic link endpoint on or off |
 | `MAGIC_LINK_TTL_SECONDS` | `1800` | Magic link lifetime |

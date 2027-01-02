@@ -1,6 +1,6 @@
 [project]
 name = "identity-service"
-version = "0.19.2"
+version = "0.20.0"
 description = "Authentication and identity service powering Shellui applications"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -30,10 +30,32 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = []
+dev = [
+    "ruff==0.17.8",
+    "tblib==3.2.2",
+]
 
 [tool.uv]
 package = false
 # shellui-django 0.10.4, the latest release, pins Django 6.1.3. 6.1.4 is the
 # security release that clears the pip-audit findings.
 override-dependencies = ["django==6.1.4"]
+
+[tool.ruff]
+target-version = "py314"
+extend-exclude = [
+    "**/migrations",
+    "static",
+]
+
+[tool.ruff.lint]
+# Ruff 0.16+ enables a large default set. Keep Pyflakes and pycodestyle
+# errors so CI catches unused imports, unused names, and redefinitions
+# without a style-only rewrite of this Django tree.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# These scripts set DJANGO_SETTINGS_MODULE and call django.setup() before
+# importing Django or project apps.
+"tools/audit_oauth_strict_coverage.py" = ["E402"]
+"tools/verify_allauth_registry_snapshot.py" = ["E402"]

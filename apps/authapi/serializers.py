@@ -13,6 +13,9 @@ class ProviderAuthorizeSerializer(serializers.Serializer):
 class ProviderCallbackSerializer(serializers.Serializer):
     code = serializers.CharField()
     redirect_uri = serializers.CharField(max_length=2048)
+    code_challenge = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    code_challenge_method = serializers.CharField(required=False, allow_blank=True, max_length=16)
+    code_verifier = serializers.CharField(required=False, allow_blank=True, max_length=128)
     client_timezone = serializers.CharField(required=False, allow_blank=True, max_length=64)
     client_device_id = serializers.CharField(required=False, allow_blank=True, max_length=128)
 
@@ -21,6 +24,9 @@ class ShellUIOAuthExchangeSerializer(serializers.Serializer):
     provider = serializers.CharField(max_length=64)
     code = serializers.CharField()
     redirect_uri = serializers.CharField(max_length=2048)
+    code_challenge = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    code_challenge_method = serializers.CharField(required=False, allow_blank=True, max_length=16)
+    code_verifier = serializers.CharField(required=False, allow_blank=True, max_length=128)
     company_oauth_client_id = serializers.IntegerField(required=False, min_value=1)
     client_timezone = serializers.CharField(required=False, allow_blank=True, max_length=64)
     client_device_id = serializers.CharField(required=False, allow_blank=True, max_length=128)

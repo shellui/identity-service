@@ -11,11 +11,21 @@ identity-service owns the whole OAuth flow. Provider apps call back to one fixed
 The shell (or `shellui login` in the CLI) only talks to identity-service. The shell destination, `redirect_to`, travels in a signed OAuth `state` value, never in the provider callback URL:
 
 1. The shell opens `GET /api/v1/authorize` with `company_id`, `redirect_to`, `code_challenge`, `code_challenge_method=S256`, and optionally `provider`.
-2. Without `provider`, identity-service shows a sign-in method picker, even when the company has a single method.
+2. Without `provider`, identity-service starts the only enabled method. When several methods are enabled, it shows a sign-in method picker.
 3. identity-service redirects to the provider with `redirect_uri` set to its own `/api/v1/oauth/callback` and a signed `state`.
 4. The provider returns to `/api/v1/oauth/callback`. identity-service exchanges the code server-side.
 5. identity-service shows an account confirmation page. The user can continue, switch provider, or switch account. Some providers skip this step, see [Skip the confirmation page](#skip-the-confirmation-page).
 6. identity-service redirects to `redirect_to?shellui_auth_code=…`. That response sets the identity browser session cookie when the account is active and can access the company. The shell page does not read that cookie. The shell host exchanges the one-time code. See [Shell host session](#shell-host-session).
+
+The method picker, confirmation page, magic-link page, sign-in error page, desktop return page, and signed-out page show a centered card with no Shellui header. CLI device login, MCP, and staff admin screens keep the Shellui Identity header.
+
+## Browser error page
+
+A sign-in error that a person hits in the browser renders an HTML page in English or French, from `Accept-Language`. That includes CSRF failures, rate-limit 429 responses, and expired or invalid confirmation tokens on `/api/v1/oauth/confirm`. The page states what failed and offers **Go back**. It does not include a token, an auth code, or the sign-in URL.
+
+When the request already has an allowlisted `http` or `https` `redirect_to`, the page also shows **Back to the app**. That link returns to the same callback with `shellui_oauth_error` and `shellui_oauth_error_code`. An origin that is not on the company allowlist never becomes the link. Desktop apps use the custom-scheme return in [Desktop apps](desktop-apps.md#browser-error-page).
+
+Clients that send `Accept: application/json`, and JSON API endpoints such as `POST /api/v1/oauth/session`, still receive JSON.
 
 `GET /api/v1/settings` includes `logout_url`, the identity origin plus `/oauth/logout`. To sign the browser out of identity, send it to `logout_url?company_id=<id>&return_to=<url>` with GET or POST. `return_to` uses the same allowlist as `redirect_to` on `/api/v1/authorize`. A missing or rejected `return_to` shows "You are signed out" and does not redirect. The route clears the identity browser session and revokes the refresh sessions that sign-in issued to this browser. Other devices stay signed in. CLI device logins stay signed in. A `company_id` on the URL does not widen that set. Access tokens already issued stay valid until they expire. `POST /api/v1/logout` still revokes the bearer session and can denylist that access token. `GET /api/v1/sessions` lists those refresh sessions, not the browser cookie.
 
@@ -34,11 +44,11 @@ The provider homepage or application URL can still be your shell, for example `h
 
 ## Skip the confirmation page
 
-After the callback, identity-service shows a confirmation page so the user can check which account they used. Google skips it by default, because Google already shows its own consent screen and account picker. `OAUTH_SKIP_CONFIRM_PROVIDERS` controls the list:
+After the callback, identity-service shows a confirmation page so the user can check which account they used. Google and GitHub skip it by default, because each already shows its own account picker. `OAUTH_SKIP_CONFIRM_PROVIDERS` controls the list:
 
 | Value | Behavior |
 | --- | --- |
-| Unset | `google` skips the confirmation page |
+| Unset | `google` and `github` skip the confirmation page |
 | `google,microsoft` | Each listed provider skips it. Use catalog IDs from [OAuth providers](oauth-providers.md) |
 | Empty (`OAUTH_SKIP_CONFIRM_PROVIDERS=`) | Every provider shows it |
 
@@ -46,14 +56,7 @@ An unknown ID in the list is ignored. When the profile is not good enough to fin
 
 ## Token delivery
 
-By default, identity-service sends the shell a one-time code, not the tokens. The code is valid for `OAUTH_SESSION_CODE_TTL_SECONDS` (120 seconds by default) and works once:
-
-| Mode | How the shell receives tokens | Status |
-| --- | --- | --- |
-| `code` (default) | `redirect_to?shellui_auth_code=…`, then `POST /api/v1/oauth/session` | Recommended |
-| `fragment` | Ignored since 0.9.0, falls back to `code` | Deprecated, will be removed |
-
-Since 0.9.0 tokens are never sent in the URL fragment. `token_delivery=fragment` and `OAUTH_TOKEN_DELIVERY=fragment` fall back to the one-time code, which requires PKCE. `POST /api/v1/oauth/exchange` still serves older shells that receive the provider `?code=` themselves.
+identity-service sends the shell a one-time code, not the tokens. The code is valid for `OAUTH_SESSION_CODE_TTL_SECONDS` (120 seconds by default) and works once. The shell receives `redirect_to?shellui_auth_code=…`, then calls `POST /api/v1/oauth/session`. Tokens are never sent in the URL fragment. `POST /api/v1/oauth/exchange` still serves older shells that receive the provider `?code=` themselves.
 
 Custom-scheme redirects work the same way. See [Desktop apps](desktop-apps.md).
 
@@ -68,6 +71,7 @@ Send the challenge when sign-in starts:
 | `GET /api/v1/authorize` | query `code_challenge`, `code_challenge_method=S256` |
 | `POST /api/v1/magic-link/request` | the same two fields in the JSON body |
 | `GET /api/v1/saml/<organization_slug>/login/` | the same query parameters |
+| `GET /api/v1/providers/<provider>/authorize/` | the same query parameters |
 
 The method picker and the SAML handoff keep those parameters on the next URL. `plain` is refused. The challenge is 43 to 128 base64url characters (RFC 7636). The verifier is 43 to 128 unreserved characters. `code_challenge` is `BASE64URL(SHA256(verifier))` with the `=` padding removed.
 
@@ -85,9 +89,7 @@ Exchange:
 
 A custom-scheme redirect still skips the Origin check, and only after the verifier matches. See [Desktop apps](desktop-apps.md#origin-check).
 
-`token_delivery=fragment` no longer bypasses this: it falls back to the one-time code.
-
-`POST /api/v1/oauth/exchange` and `POST /api/v1/providers/<provider>/login/` are the older JSON endpoints. They require S256 PKCE only for a custom-scheme `redirect_uri`. New shells use `/api/v1/authorize` and `/api/v1/oauth/session`.
+`POST /api/v1/oauth/exchange`, `POST /api/v1/providers/<provider>/login/`, and `GET /api/v1/providers/<provider>/authorize/` are the older JSON endpoints. They require S256 PKCE on every `redirect_uri`, including http(s). New shells use `/api/v1/authorize` and `/api/v1/oauth/session`.
 
 ### Web sign-in and the CLI
 
@@ -156,7 +158,7 @@ CORS decides which browser origins may call the API. The redirect allowlist deci
 
 | Concern | Mechanism | Strict |
 | --- | --- | --- |
-| Token delivery after OAuth | `CompanyOAuthRedirect` allowlist and one-time code exchange | Yes. Keep the list short and prefer `code` delivery |
+| Token delivery after OAuth | `CompanyOAuthRedirect` allowlist and one-time code exchange | Yes. Keep the list short |
 | Browser API calls with a Bearer JWT | `CORS_ALLOW_ALL_ORIGINS=true` by default, with `CORS_ALLOW_CREDENTIALS=false` | No. JWT verification and company scoping protect the API |
 
 Do not add hosting preview origins to `CORS_ALLOWED_ORIGINS`. Set `CORS_ALLOW_ALL_ORIGINS=false` only on installs that restrict API origins on purpose, see [Security hardening](security-hardening.md#cors-browser-api-calls).
@@ -171,7 +173,7 @@ To block login CSRF, `/api/v1/authorize` stores a random nonce in the `shellui_o
 
 | Endpoint | Role |
 | --- | --- |
-| `GET /api/v1/authorize` | Start sign-in, with an optional method picker |
+| `GET /api/v1/authorize` | Start sign-in. A method picker appears only when several providers are enabled and `provider` is omitted |
 | `GET /api/v1/oauth/callback` | Provider callback and confirmation page |
 | `POST /api/v1/oauth/confirm` | Finish sign-in after confirmation |
 | `GET /api/v1/oauth/confirm?action=switch&confirm_token=…` | Restart OAuth with the account picker (Google, Microsoft) |
@@ -187,5 +189,5 @@ To block login CSRF, `/api/v1/authorize` stores a random nonce in the `shellui_o
 - [Desktop apps](desktop-apps.md): custom-scheme return and PKCE
 - [OAuth providers](oauth-providers.md): supported providers and their settings
 - [Account deletion](account-deletion.md): `DELETE /api/v1/user`
-- [Upgrade notes](upgrading.md): moving from fragment delivery or shell-hosted callbacks
+- [Upgrade notes](upgrading.md): moving from older token delivery or shell-hosted callbacks
 - [Security hardening](security-hardening.md): rate limits and HTTPS defaults

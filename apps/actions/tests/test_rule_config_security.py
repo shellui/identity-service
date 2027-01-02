@@ -1,4 +1,3 @@
-from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
 from apps.actions.rule_config import build_webhook_config

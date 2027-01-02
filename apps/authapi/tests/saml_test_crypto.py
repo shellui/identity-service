@@ -82,10 +82,6 @@ def _sign_assertion(assertion: etree._Element, creds: TestIdPCredentials) -> etr
     return _sign_element(assertion, creds)
 
 
-def _sign_response(response: etree._Element, creds: TestIdPCredentials) -> etree._Element:
-    return _sign_element(response, creds)
-
-
 def build_signed_saml_response(
     *,
     creds: TestIdPCredentials,

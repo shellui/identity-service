@@ -4,7 +4,7 @@ description: Passwordless email sign-in with identity-service - turning magic li
 
 # Magic link
 
-A magic link is a one-time sign-in link sent by email. The user clicks it and is signed in, with no password and no OAuth provider. identity-service returns the same tokens as OAuth, with the same delivery options (`OAUTH_TOKEN_DELIVERY`). Magic link and OAuth are independent: a company can use either one or both.
+A magic link is a one-time sign-in link sent by email. The user clicks it and is signed in, with no password and no OAuth provider. identity-service returns the same tokens as OAuth, as a one-time `shellui_auth_code`. Magic link and OAuth are independent: a company can use either one or both.
 
 ## Turn magic links on or off
 
@@ -60,9 +60,9 @@ A webhook rule on `identity.auth.magic_link.requested` is a notification only. I
 
 ## Verify the link
 
-The link in the email opens `GET /api/v1/magic-link/verify?token=…&company_id=…`. That page posts itself to the same URL as soon as it loads, signs the user in, and redirects to `redirect_to` with tokens (session code or fragment). Company join rules apply as usual.
+The link in the email opens `GET /api/v1/magic-link/verify?token=…&company_id=…`. That page posts itself to the same URL as soon as it loads, signs the user in, and redirects to `redirect_to` with a one-time `shellui_auth_code`. Company join rules apply as usual.
 
-When `redirect_to` is a custom scheme, the browser shows a **Return to the app** page (English or French) with a button, because some browsers block an automatic jump to the app. The deep link carries `shellui_auth_code`. The app exchanges it at `POST /api/v1/oauth/session` with `code_verifier`. A JSON `POST /api/v1/magic-link/verify` also requires `code_verifier` when the request stored a challenge, and identity-service checks it before the token is used. The browser form that the email opens does not send the verifier. The shell sends it at `POST /api/v1/oauth/session`, with `Origin` when `redirect_to` is http(s). An expired or invalid link shows an error page instead of JSON. If the stored redirect uses the registered scheme, **Back to the app** opens that URI with `error` and no token. See [Desktop apps](desktop-apps.md#browser-error-page).
+When `redirect_to` is a custom scheme, the browser shows a **Return to the app** page (English or French) with a button, because some browsers block an automatic jump to the app. The deep link carries `shellui_auth_code`. The app exchanges it at `POST /api/v1/oauth/session` with `code_verifier`. A JSON `POST /api/v1/magic-link/verify` requires `code_verifier` on every redirect, including http(s), and identity-service checks it before the token is used. The browser form that the email opens does not send the verifier. The shell sends it at `POST /api/v1/oauth/session`, with `Origin` when `redirect_to` is http(s). An expired or invalid link shows an error page instead of JSON. If the stored redirect uses the registered scheme, **Back to the app** opens that URI with `error` and no token. An allowlisted `http` or `https` redirect uses the same button. See [Desktop apps](desktop-apps.md#browser-error-page).
 
 The `GET` alone does not use up the token, so email security scanners that only fetch the URL do not break the link. Without JavaScript, the page shows a **Continue sign-in** button instead.
 
@@ -70,8 +70,9 @@ To consume a token from code, call `POST /api/v1/magic-link/verify`:
 
 ```json
 {
-  "token": "…",
-  "company_id": 1
+  "token": "your_magic_link_token_here",
+  "company_id": 1,
+  "code_verifier": "your_code_verifier_here"
 }
 ```
 

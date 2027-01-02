@@ -8,7 +8,6 @@ import time
 import uuid
 from typing import Any
 
-from django.conf import settings
 from shellui_django.mcp.internal import (
     REVOCATION_AUDIENCE,
     REVOCATION_LIST_ASSERTION_LIFETIME_SECONDS,

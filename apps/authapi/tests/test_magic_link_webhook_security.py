@@ -137,9 +137,11 @@ class OwnerMagicLinkTakeoverRegressionTests(TestCase):
         old_row, raw = create_magic_link_token(
             company=self.company_a, email='ops@shellui.test',
             redirect_to='https://evil.example.com/login/callback', user=self.staff,
+            code_challenge='E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
         )
         r = anon.post(f'/api/v1/magic-link/verify{self.q}',
-                      {'token': raw, 'company_id': self.company_a.id}, format='json')
+                      {'token': raw, 'company_id': self.company_a.id,
+                       'code_verifier': 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'}, format='json')
         self.assertEqual(r.status_code, 403, r.data)
         self.assertEqual(r.data['error_code'], 'magic_link_staff_disabled')
         self.assertNotIn('access_token', r.data)

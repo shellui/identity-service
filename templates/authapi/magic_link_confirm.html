@@ -1,4 +1,4 @@
-{% extends "agents/_mcp_base.html" %}
+{% extends "authapi/_end_user_base.html" %}
 {% block title %}{% if staff_disabled %}{{ copy.title }}{% elif error_message %}Sign-in link problem{% else %}Completing sign-in…{% endif %}{% endblock %}
 {% block card_attrs %}{% if staff_disabled %} data-error-code="{{ error_code }}"{% endif %}{% endblock %}
 {% block content %}

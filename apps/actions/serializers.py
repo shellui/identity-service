@@ -1,7 +1,6 @@
 from rest_framework import serializers
 from shellui_django.mcp.fields import McpDestinationURLField
 
-from apps.actions.models import ActionRule
 from apps.actions.registry import is_webhook_event
 
 

@@ -3,6 +3,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from allauth.socialaccount.models import SocialApp
+from apps.authapi.tests.pkce_constants import PKCE_BODY
 from apps.companies.access import set_company_access
 from apps.companies.models import Company, CompanyOAuthClient, CompanyOAuthRedirect
 from django.contrib.auth import get_user_model
@@ -41,7 +42,8 @@ class SocialAuthorizeViewTests(TestCase):
         client = CompanyOAuthClient.objects.create(company=self.company, social_app=app, is_active=True)
         response = self.client.get(
             f'/api/v1/providers/apple/authorize/?company_id={self.company.id}'
-            f'&company_oauth_client_id={client.id}&redirect_uri=https://shell.example.com/cb',
+            f'&company_oauth_client_id={client.id}&redirect_uri=https://shell.example.com/cb'
+            f'&code_challenge={PKCE_BODY["code_challenge"]}&code_challenge_method=S256',
         )
         self.assertEqual(response.status_code, 200)
         from urllib.parse import parse_qs, urlparse

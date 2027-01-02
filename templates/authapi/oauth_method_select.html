@@ -1,20 +1,20 @@
-{% extends "agents/_mcp_base.html" %}
-{% block title %}Choose sign-in method{% endblock %}
+{% extends "authapi/_end_user_base.html" %}
+{% block title %}{{ copy.method_title }}{% endblock %}
 {% block content %}
-    <h1>Choose a sign-in method</h1>
+    <h1>{{ copy.method_heading }}</h1>
     <p class="subtitle">
       {% if multiple_methods %}
-        Pick how you want to sign in to <strong>{{ company_name }}</strong>. You'll continue to that provider next.
+        {{ copy.method_lead_many_before }} <strong>{{ company_name }}</strong>{{ copy.method_lead_many_after }}
       {% else %}
-        You'll sign in to <strong>{{ company_name }}</strong> using the method below.
+        {{ copy.method_lead_one_before }} <strong>{{ company_name }}</strong> {{ copy.method_lead_one_after }}
       {% endif %}
     </p>
     <ul class="methods-list">
       {% for method in methods %}
         <li>
-          <a class="method-button" href="{{ method.url }}">Continue with {{ method.label }}</a>
+          <a class="method-button" href="{{ method.url }}">{{ method.button_label }}</a>
         </li>
       {% endfor %}
     </ul>
-    <p class="hint">Configured for this organization only. Other companies may offer different methods.</p>
+    <p class="hint">{{ copy.method_hint }}</p>
 {% endblock %}

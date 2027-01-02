@@ -12,7 +12,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.agents.models import Agent, McpCallLog, PersonalAgentCredential
+from apps.agents.models import Agent, McpCallLog
 from apps.agents.mcp_resources import company_mcp_resource_url, global_mcp_url
 from apps.agents.mcp_setup_session_ttl import session_allow_ttl_bound_seconds
 from apps.agents.mcp_setup_session_ttl import session_ttl_seconds as mcp_default_approval_session_ttl_seconds

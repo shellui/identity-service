@@ -1,0 +1,286 @@
+"""Auth API HTTP views.
+
+Public view classes and helpers stay importable from ``apps.authapi.views``.
+"""
+
+from ..oauth import exchange_code_for_token, fetch_provider_userinfo
+
+from .common import (
+    ADMIN_ONLY_USER_FIELDS,
+    User,
+    _SHELLUI_JWT_PRIVILEGED_METADATA_KEYS,
+    admin_only_user_fields_response,
+    logger,
+)
+from .access import (
+    _agent_cannot_change_signin_or_credentials_response,
+    _agent_cannot_touch_owner_response,
+    _authenticate_bearer_user,
+    _company_from_bearer_token_only,
+    _is_user_company_owner,
+    _jwt_bearer_company_id,
+    _require_authenticated_company_member,
+    _require_enabled_company_member,
+    _require_staff_or_company_owner,
+    _required_company_for_token_refresh,
+    _required_company_from_request,
+    _token_claim_int,
+)
+from .tokens import (
+    _issue_personal_access_token,
+    _issue_shellui_tokens,
+    _issue_tokens,
+    _refuse_deleting_company,
+    _resolve_auth_provider_for_jwt,
+    _shellui_access_token_setup_claims,
+)
+from .user_helpers import (
+    _admin_user_group_rows,
+    _apply_display_name,
+    _enrich_user_metadata_avatar,
+    _last_seen_at_for_user,
+    _normalize_avatar_url,
+    _notify_user_logged_in_for_oauth,
+    _resolve_avatar_url_for_jwt,
+    _user_display_initials,
+    _user_group_names,
+    _user_preferences_payload,
+)
+from .oauth_http import (
+    _OAUTH_SIGNIN_FAILED_DETAIL,
+    _OAUTH_SIGNIN_FAILED_REASON,
+    _company_for_signin_error,
+    _join_denied_response,
+    _shellui_oauth_bounce_or_json,
+)
+from .oauth_identity import (
+    _SUBJECT_BOUND_ALLAUTH_IDS,
+    _link_social_account,
+    _login_id_token_claims,
+    _missing_id_token_is_fatal,
+    _oauth_id_token_invalid_response,
+    _oauth_provider_error_response,
+    _oauth_subject_mismatch,
+    _openid_connect_scope_includes_openid,
+    _resolve_oauth_login_user,
+)
+from .oauth_client_lookup import (
+    _company_oauth_clients,
+    _enabled_oauth_providers,
+    _get_company_oauth_client,
+    _parse_company_oauth_client_id,
+    _social_app_matches_catalog_entry,
+    _supported_oauth_providers,
+)
+from .oauth_admin_helpers import (
+    _catalog_provider_payload,
+    _generated_social_app_name,
+    _identity_oauth_callback_url,
+    _merge_social_app_settings,
+    _oauth_client_payload,
+    _oauth_duplicate_provider_response,
+    _oauth_social_app_link_block,
+    _oauth_social_app_link_response,
+    _oauth_social_app_manage_response,
+    _oauth_social_app_owned_by_company,
+    _oauth_social_app_payload,
+    _public_extra_settings_for_app,
+)
+from .oauth_browser_helpers import (
+    _build_oauth_login_redirect,
+    _build_shellui_authorize_url,
+    _finalize_shellui_oauth_login,
+    _oauth_method_choices_for_company,
+    _provider_display_label,
+    _render_oauth_confirm_page,
+    _render_oauth_method_select_page,
+)
+from .oauth_social import (
+    SocialAuthorizeView,
+    SocialLoginView,
+)
+from .oauth_settings import ShellUIAuthSettingsView
+from .oauth_authorize import ShellUIAuthorizeView
+from .oauth_callback import ShellUIOAuthCallbackView
+from .oauth_confirm import ShellUIOAuthConfirmView
+from .oauth_session import (
+    ShellUIOAuthExchangeView,
+    ShellUIOAuthSessionView,
+)
+from .session import (
+    ShellUILogoutView,
+    ShellUITokenView,
+)
+from .user_profile import (
+    ShellUIPreferenceView,
+    ShellUIUserView,
+)
+from .admin_users import (
+    ShellUIAdminUserDetailView,
+    ShellUIAdminUserListView,
+    _admin_user_payload,
+)
+from .admin_groups import (
+    ShellUIAdminGroupDetailView,
+    ShellUIAdminGroupListView,
+    _admin_group_display_name_conflict_response,
+    _admin_group_row,
+    _forbid_scim_group_admin_mutation,
+)
+from .oauth_clients import (
+    ShellUIAdminOAuthClientDetailView,
+    ShellUIAdminOAuthClientListView,
+)
+from .oauth_providers import (
+    ShellUIAdminOAuthProviderCatalogView,
+    ShellUIAdminOAuthSocialAppDetailView,
+    ShellUIAdminOAuthSocialAppListView,
+)
+from .oauth_redirects import (
+    ShellUIAdminOAuthRedirectDetailView,
+    ShellUIAdminOAuthRedirectListView,
+    ShellUIHostingOAuthRedirectSyncView,
+    _oauth_redirect_payload,
+)
+from .personal_tokens import (
+    ShellUIPersonalAccessTokenListCreateView,
+    ShellUIPersonalAccessTokenRevokeView,
+    _personal_access_token_row,
+)
+from .scim_admin import (
+    ShellUIAdminAuthMethodsView,
+    ShellUIAdminScimStatusView,
+    ShellUIAdminScimTokenListCreateView,
+    ShellUIAdminScimTokenRevokeView,
+    _active_scim_token_count,
+    _auth_methods_admin_payload,
+    _login_lockout_response,
+    _scim_base_url_for_company,
+    _scim_status_payload,
+    _scim_token_row,
+)
+from .stats import (
+    ShellUIAdminStatsView,
+    _require_staff_or_company_owner_metrics,
+)
+
+__all__ = [
+    'exchange_code_for_token',
+    'fetch_provider_userinfo',
+    'User',
+    'logger',
+    '_SHELLUI_JWT_PRIVILEGED_METADATA_KEYS',
+    'ADMIN_ONLY_USER_FIELDS',
+    'admin_only_user_fields_response',
+    '_is_user_company_owner',
+    '_authenticate_bearer_user',
+    '_jwt_bearer_company_id',
+    '_required_company_from_request',
+    '_token_claim_int',
+    '_required_company_for_token_refresh',
+    '_require_staff_or_company_owner',
+    '_require_enabled_company_member',
+    '_company_from_bearer_token_only',
+    '_require_authenticated_company_member',
+    '_agent_cannot_touch_owner_response',
+    '_agent_cannot_change_signin_or_credentials_response',
+    '_normalize_avatar_url',
+    '_resolve_avatar_url_for_jwt',
+    '_resolve_auth_provider_for_jwt',
+    '_refuse_deleting_company',
+    '_issue_tokens',
+    '_shellui_access_token_setup_claims',
+    '_issue_shellui_tokens',
+    '_issue_personal_access_token',
+    '_apply_display_name',
+    '_notify_user_logged_in_for_oauth',
+    '_last_seen_at_for_user',
+    '_enrich_user_metadata_avatar',
+    '_user_preferences_payload',
+    '_user_group_names',
+    '_admin_user_group_rows',
+    '_user_display_initials',
+    '_OAUTH_SIGNIN_FAILED_DETAIL',
+    '_OAUTH_SIGNIN_FAILED_REASON',
+    '_company_for_signin_error',
+    '_shellui_oauth_bounce_or_json',
+    '_join_denied_response',
+    '_oauth_id_token_invalid_response',
+    '_oauth_provider_error_response',
+    '_SUBJECT_BOUND_ALLAUTH_IDS',
+    '_openid_connect_scope_includes_openid',
+    '_missing_id_token_is_fatal',
+    '_login_id_token_claims',
+    '_oauth_subject_mismatch',
+    '_resolve_oauth_login_user',
+    '_link_social_account',
+    '_parse_company_oauth_client_id',
+    '_company_oauth_clients',
+    '_social_app_matches_catalog_entry',
+    '_get_company_oauth_client',
+    '_enabled_oauth_providers',
+    '_supported_oauth_providers',
+    '_oauth_client_payload',
+    '_oauth_social_app_payload',
+    '_identity_oauth_callback_url',
+    '_catalog_provider_payload',
+    '_merge_social_app_settings',
+    '_oauth_duplicate_provider_response',
+    '_generated_social_app_name',
+    '_oauth_social_app_owned_by_company',
+    '_oauth_social_app_link_block',
+    '_oauth_social_app_link_response',
+    '_oauth_social_app_manage_response',
+    '_public_extra_settings_for_app',
+    '_build_oauth_login_redirect',
+    '_provider_display_label',
+    '_build_shellui_authorize_url',
+    '_oauth_method_choices_for_company',
+    '_render_oauth_method_select_page',
+    '_finalize_shellui_oauth_login',
+    '_render_oauth_confirm_page',
+    'SocialAuthorizeView',
+    'SocialLoginView',
+    'ShellUIAuthSettingsView',
+    'ShellUIAuthorizeView',
+    'ShellUIOAuthCallbackView',
+    'ShellUIOAuthConfirmView',
+    'ShellUIOAuthSessionView',
+    'ShellUIOAuthExchangeView',
+    'ShellUITokenView',
+    'ShellUILogoutView',
+    'ShellUIUserView',
+    'ShellUIPreferenceView',
+    '_admin_user_payload',
+    'ShellUIAdminUserListView',
+    'ShellUIAdminUserDetailView',
+    '_admin_group_row',
+    '_admin_group_display_name_conflict_response',
+    '_forbid_scim_group_admin_mutation',
+    'ShellUIAdminGroupListView',
+    'ShellUIAdminGroupDetailView',
+    'ShellUIAdminOAuthClientListView',
+    'ShellUIAdminOAuthClientDetailView',
+    'ShellUIAdminOAuthProviderCatalogView',
+    'ShellUIAdminOAuthSocialAppListView',
+    'ShellUIAdminOAuthSocialAppDetailView',
+    '_oauth_redirect_payload',
+    'ShellUIAdminOAuthRedirectListView',
+    'ShellUIAdminOAuthRedirectDetailView',
+    'ShellUIHostingOAuthRedirectSyncView',
+    '_personal_access_token_row',
+    'ShellUIPersonalAccessTokenListCreateView',
+    'ShellUIPersonalAccessTokenRevokeView',
+    '_scim_base_url_for_company',
+    '_active_scim_token_count',
+    '_login_lockout_response',
+    '_auth_methods_admin_payload',
+    '_scim_status_payload',
+    '_scim_token_row',
+    'ShellUIAdminScimStatusView',
+    'ShellUIAdminScimTokenListCreateView',
+    'ShellUIAdminScimTokenRevokeView',
+    'ShellUIAdminAuthMethodsView',
+    '_require_staff_or_company_owner_metrics',
+    'ShellUIAdminStatsView',
+]

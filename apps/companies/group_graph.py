@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from django.contrib.auth import get_user_model
 
 from .models import Company, CompanyGroup
@@ -67,25 +69,70 @@ def effective_user_ids_for_group(group: CompanyGroup) -> set[int]:
     return user_ids
 
 
+def _parent_group_ids_by_child(company_id: int) -> dict[int, list[int]]:
+    """Map each nested child group id to its parent group ids in ``company_id``."""
+    parents: dict[int, list[int]] = {}
+    rows = CompanyGroup.member_groups.through.objects.filter(
+        from_companygroup__company_id=company_id,
+        to_companygroup__company_id=company_id,
+    ).values_list('from_companygroup_id', 'to_companygroup_id')
+    for parent_id, child_id in rows:
+        parents.setdefault(child_id, []).append(parent_id)
+    return parents
+
+
+def _walk_effective_group_ids(
+    direct_ids: Iterable[int],
+    parents_by_child: dict[int, list[int]],
+) -> set[int]:
+    group_ids: set[int] = set()
+    seen: set[int] = set()
+    stack = list(direct_ids)
+    while stack:
+        group_id = stack.pop()
+        if group_id in seen:
+            continue
+        seen.add(group_id)
+        group_ids.add(group_id)
+        stack.extend(parents_by_child.get(group_id, ()))
+    return group_ids
+
+
 def effective_group_ids_for_user(user: User, company: Company) -> set[int]:
     """
     All group ids in ``company`` where ``user`` is an effective member: direct ``members``
     plus any ancestor via ``parent_groups`` (transitive, cycle-safe).
     """
+    return effective_group_ids_for_users([user.pk], company).get(user.pk, set())
+
+
+def effective_group_ids_for_users(
+    user_ids: Iterable[int],
+    company: Company,
+) -> dict[int, set[int]]:
+    """
+    Effective group ids for many users in ``company``.
+
+    Loads direct memberships and nested parent links once, then walks ancestors in memory.
+    """
+    ids = [int(user_id) for user_id in user_ids]
+    result: dict[int, set[int]] = {user_id: set() for user_id in ids}
+    if not ids:
+        return result
+
     company_id = company.pk
-    group_ids: set[int] = set()
-    seen: set[int] = set()
-    stack = list(CompanyGroup.objects.filter(company_id=company_id, members=user))
-    while stack:
-        group = stack.pop()
-        if group.pk in seen:
-            continue
-        if group.company_id != company_id:
-            continue
-        seen.add(group.pk)
-        group_ids.add(group.pk)
-        stack.extend(group.parent_groups.filter(company_id=company_id))
-    return group_ids
+    parents_by_child = _parent_group_ids_by_child(company_id)
+    direct_by_user: dict[int, list[int]] = {user_id: [] for user_id in ids}
+    member_rows = CompanyGroup.members.through.objects.filter(
+        companygroup__company_id=company_id,
+        user_id__in=ids,
+    ).values_list('user_id', 'companygroup_id')
+    for user_id, group_id in member_rows:
+        direct_by_user[user_id].append(group_id)
+
+    for user_id, direct_ids in direct_by_user.items():
+        result[user_id] = _walk_effective_group_ids(direct_ids, parents_by_child)
+    return result
 
 
 def effective_group_display_names_for_user(user: User, company: Company) -> list[str]:

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 from allauth.socialaccount.models import SocialAccount, SocialApp
 from django.contrib.auth import get_user_model
 from django.contrib.sites.models import Site
@@ -87,7 +85,6 @@ class SAMLCrossCompanyIsolationTests(TestCase):
             payload={
                 'company_id': app.settings['shellui_company_id'],
                 'redirect_to': 'https://shell.example.com/callback',
-                'token_delivery': 'code',
             },
         )
         saml = build_signed_saml_response(

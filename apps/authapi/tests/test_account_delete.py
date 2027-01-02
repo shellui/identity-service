@@ -96,7 +96,7 @@ class SelfServiceAccountDeleteTests(TestCase):
         self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
 
     def test_only_authenticated_subject_deleted(self):
-        victim_tokens = self._tokens()
+        self._tokens()
         actor_tokens = self._tokens(user=self.other_user)
         victim_id = self.user.pk
         response = self.client.delete(
@@ -195,7 +195,6 @@ class SelfServiceAccountDeleteTests(TestCase):
     @override_settings(SELF_SERVICE_ACCOUNT_DELETE_MAX_IAT_AGE=timedelta(seconds=0))
     def test_refreshed_token_with_old_auth_time_gets_403(self):
         tokens = self._tokens()
-        import jwt
         from apps.authapi.tokens import ShellUIRefreshToken
 
         refresh = ShellUIRefreshToken(tokens['refresh_token'])

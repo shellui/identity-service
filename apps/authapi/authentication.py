@@ -72,18 +72,6 @@ def _reject_revoked_user_refresh(validated) -> None:
 class ShellUIJWTAuthentication(JWTAuthentication):
     """Same as SimpleJWT, but rejects revoked PATs and mismatched ``jti`` / user."""
 
-    def authenticate(self, request):
-        result = super().authenticate(request)
-        if result is None:
-            return None
-        user, validated = result
-        company_id = validated.get('company_id') if hasattr(validated, 'get') else None
-        agent_id = validated.get('agent_id') if hasattr(validated, 'get') else None
-        from config.telemetry import tag_span
-
-        tag_span(company_id=company_id, user_id=getattr(user, 'pk', None), agent_id=agent_id)
-        return result
-
     def get_validated_token(self, raw_token):
         validated = self._decode_with_configured_keys(raw_token)
         if is_access_jti_denied(validated.get('jti')):
@@ -134,7 +122,13 @@ class ShellUIJWTAuthentication(JWTAuthentication):
         validated_token = self.get_validated_token(raw_token)
         if _is_agent_token(validated_token) and not _is_mcp_endpoint(request):
             raise InvalidToken({'detail': 'Agent tokens are only accepted on the MCP endpoint.'})
-        return self.get_user(validated_token), validated_token
+        user = self.get_user(validated_token)
+        company_id = validated_token.get('company_id') if hasattr(validated_token, 'get') else None
+        agent_id = validated_token.get('agent_id') if hasattr(validated_token, 'get') else None
+        from config.telemetry import tag_span
+
+        tag_span(company_id=company_id, user_id=getattr(user, 'pk', None), agent_id=agent_id)
+        return user, validated_token
 
     def _validate_agent_access_token(self, validated):
         from apps.agents.models import Agent

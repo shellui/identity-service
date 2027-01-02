@@ -11,7 +11,7 @@ from apps.authapi.oauth import should_skip_oauth_confirm
 from apps.authapi.oauth_social_account import bind_oauth_social_app, compose_social_account_uid
 from apps.authapi.oauth_user import OAuthProfile
 from apps.authapi.provider_registry import catalog_entry_for_social_app
-from apps.authapi.saml.organization import idp_entity_id_from_settings, shellui_company_id_from_app
+from apps.authapi.saml.organization import shellui_company_id_from_app
 from apps.authapi.saml.user_resolution import SAML_EMAIL_CONFLICT, resolve_saml_user
 from apps.companies.access import (
     JoinDecision,
@@ -211,7 +211,6 @@ def complete_shellui_saml_login(
             avatar_url=profile.avatar_url,
             client_tz=client_tz,
             client_dev=client_dev,
-            token_delivery=shellui_state.get('token_delivery'),
             code_challenge=shellui_state.get('code_challenge'),
         )
     return _render_oauth_confirm_page(
@@ -223,6 +222,5 @@ def complete_shellui_saml_login(
         avatar_url=profile.avatar_url,
         client_tz=client_tz,
         client_dev=client_dev,
-        token_delivery=shellui_state.get('token_delivery'),
         code_challenge=shellui_state.get('code_challenge'),
     )

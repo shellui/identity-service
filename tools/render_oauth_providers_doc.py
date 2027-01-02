@@ -5,14 +5,13 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / 'apps' / 'authapi' / 'provider_catalog.json'
 OUT_PATH = ROOT / 'docs' / 'oauth-providers.md'
 # Partial imported by docs/index.md. Docusaurus does not publish files that start with `_`.
 LOGOS_PATH = ROOT / 'docs' / '_provider-logos.mdx'
-
-import sys
 
 sys.path.insert(0, str(ROOT))
 from tools.catalog_doc_strings_en import CONSOLE_LINK_KIND_EN, EXTRA_SETTING_LABEL_EN  # noqa: E402
@@ -84,6 +83,8 @@ PROVIDER_NOTES: dict[str, list[str]] = {
     ],
     'github': [
         'Create an OAuth app and paste the callback URL as the **Authorization callback URL**.',
+        'GitHub skips the identity-service account confirmation page by default, because GitHub already shows its own account picker. '
+        'Change this with `OAUTH_SKIP_CONFIRM_PROVIDERS`, see [OAuth login](oauth-login.md#skip-the-confirmation-page).',
     ],
     'gitlab': [
         'Leave `gitlab_url` empty for gitlab.com. For a self-hosted GitLab, set its base URL.',
@@ -165,7 +166,6 @@ def _settings_cell(entry: dict) -> str:
     schema = entry.get('extra_settings_schema') or []
     if not schema:
         return 'Client ID and secret'
-    slug = entry['docs_slug']
     if entry.get('protocol') == 'SAML':
         required = [f'`{field["name"]}`' for field in schema if field.get('required')]
         return f"{', '.join(required)}, see [SAML](saml.md)"

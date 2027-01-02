@@ -15,9 +15,32 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.10'
+          python-version: '3.14.10'
+          enable-cache: true
+          cache-dependency-glob: 'uv.lock'
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Ruff
+        run: uv run ruff check
+
   test:
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       SECRET_KEY: ci-only-not-for-production-0123456789abcdef
       DEBUG: 'true'
@@ -100,8 +123,9 @@ jobs:
           CORS_ALLOWED_ORIGINS=https://app.example.com \
           uv run python manage.py check --deploy
 
+      # Postgres is not set for this step, so each worker gets its own SQLite database.
       - name: Run tests
-        run: uv run python manage.py test --verbosity=1
+        run: uv run python manage.py test --parallel --verbosity=1
 
       - name: Postgres row lock regression
         env:
@@ -120,6 +144,7 @@ jobs:
   security:
     name: Security & hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -194,6 +219,7 @@ jobs:
   links:
     name: Markdown links
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -214,6 +240,7 @@ jobs:
   docs:
     name: Docs build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # Branch, tag or commit of shellui/shellui, which builds docs.shellui.com.
       # Defaults to main (shellui/shellui has no develop branch).
@@ -264,6 +291,7 @@ jobs:
   docker:
     name: Docker build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

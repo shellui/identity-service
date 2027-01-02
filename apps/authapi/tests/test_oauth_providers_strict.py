@@ -59,7 +59,7 @@ class OAuthStrictProviderTests(TestCase):
         with self.assertRaises(ValueError) as ctx:
             _assert_adapter_hosts(
                 slug='linkedin',
-                authorize_url=f'https://www.linkedin.com/oauth/v2/authorization',
+                authorize_url='https://www.linkedin.com/oauth/v2/authorization',
                 access_token_url='https://www.linkedin.com/oauth/v2/accessToken',
                 profile_url='https://api.linkedin.com/v2/userinfo',
                 company_host=None,

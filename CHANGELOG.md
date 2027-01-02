@@ -21,6 +21,51 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+## [0.20.0] - 2027-01-02
+
+### 🐛 Bug Fixes
+
+- Browser OAuth routes under `/api/` show the unbranded sign-in error page for CSRF failures, 429 responses, and invalid confirmation tokens. Clients that send `Accept: application/json` still get JSON.
+- The sign-in error page maps `oauth_identity_failed` and the other authorize error codes to a specific message.
+- `GET /api/v1/users` loads owners, memberships, groups, and preferences for the page in bulk. Query count stays the same as the page grows. Missing `UserPreference` rows return the default theme, language, region, and color scheme. The handler does not insert preference rows on read.
+- `GET /api/v1/user` returns those same preference defaults in memory when no `UserPreference` row exists, and does not write on read.
+
+### 🔒 Security
+
+- The sign-in error page can show **Back to the app** for an allowlisted `http` or `https` redirect. The link is checked against the company redirect allowlist, so an unlisted origin never becomes the return URL.
+
+### 🛠 Improvements
+
+- `/api/v1/authorize` skips the method picker when the company has one OAuth provider, or when the request names a provider. Redirect allowlist, PKCE, and signed state still apply. See [OAuth login](docs/oauth-login.md).
+- GitHub joins Google on the default `OAUTH_SKIP_CONFIRM_PROVIDERS` list. The confirmation page still appears when the email is missing, a placeholder, or unverified. An explicit env value still replaces the default.
+- The method picker and OAuth confirmation page render in English or French from `Accept-Language`.
+
+### 🚨 Changed
+
+- End-user login screens no longer show the Shellui header bar or logo. The method picker, OAuth confirmation, magic link, sign-in error, desktop return, and signed-out pages keep a centered card. CLI, MCP, staff admin, and the homepage still show the Shellui Identity header. See [OAuth login](docs/oauth-login.md).
+- `POST /api/v1/oauth/exchange`, `POST /api/v1/providers/<provider>/login/`, `GET /api/v1/providers/<provider>/authorize/`, and JSON `POST /api/v1/magic-link/verify` require S256 PKCE on every redirect, including http(s). See [OAuth login](docs/oauth-login.md#pkce-for-every-session-code).
+
+### 🗑 Removed
+
+- Fragment token delivery is gone. `_build_callback_redirect`, `_resolve_token_delivery`, and `OAUTH_TOKEN_DELIVERY` are removed. Sign-in always returns a one-time `shellui_auth_code`. See [OAuth login](docs/oauth-login.md#token-delivery).
+
+### 🏗 Chore
+
+- JWT authentication tags the current OpenTelemetry span with `company_id`, `user_id`, and `agent_id` again. A later `authenticate` method had shadowed that call.
+- The test suite uses a fast password hasher and runs in parallel in CI. Passwords in a running service keep PBKDF2.
+- CI jobs stop after 30 minutes.
+- CI runs `ruff check` on every pull request and push to `main` or `develop`. `uv sync` installs Ruff as a dev dependency. The first pass removes unused imports, unused locals, and a duplicate `logger` assignment.
+- Django settings now live in `config/settings/`, grouped by domain. `DJANGO_SETTINGS_MODULE=config.settings` and existing imports stay the same.
+- `apps/authapi/views.py` is now the `apps/authapi/views/` package. Auth, token, OAuth, admin, SCIM, and stats handlers live in separate modules. `from apps.authapi.views import ...` still works.
+
+### 📚 Documentation
+
+- Docs, `PUBLISH.md`, and the Docker Hub overview pin the current `0.19.2` image instead of `0.12.0`.
+- `README.md` lists 16 sign-in providers: 15 OAuth 2.0 and OpenID Connect providers, plus SAML 2.0, matching [docs/oauth-providers.md](docs/oauth-providers.md) and the provider catalog.
+- [Magic link](docs/magic-link.md) describes the one-time `shellui_auth_code` redirect. Tokens are never sent in the URL fragment.
+
 ## [0.19.2] - 2026-12-27
 
 ### 🐛 Bug Fixes

@@ -40,7 +40,6 @@ from apps.authapi.desktop_return import client_redirect_reports_success, client_
 from apps.authapi.signin_error import request_wants_html, signin_error_response
 from apps.companies.redirect_allowlist import (
     append_oauth_error_params,
-    is_custom_scheme_redirect,
     validate_redirect_to_for_company,
 )
 from apps.authapi import metrics as auth_metrics
@@ -77,7 +76,6 @@ from apps.authapi.views import (
     _issue_shellui_tokens,
     _notify_user_logged_in_for_oauth,
     _required_company_from_request,
-    _resolve_token_delivery,
 )
 
 User = get_user_model()
@@ -439,7 +437,11 @@ class ShellUIMagicLinkRequestView(APIView):
     post=extend_schema(
         tags=['auth-magic-link'],
         summary='Consume magic link (JSON tokens)',
-        description='Exchange a one-time magic link token for Shellui JWTs (API clients).',
+        description=(
+            'Exchange a one-time magic link token for Shellui JWTs (API clients). '
+            'JSON requests require `code_verifier` matching the S256 challenge stored at request time. '
+            'The browser form that the email opens does not send the verifier.'
+        ),
         auth=[],
         request=ShellUIMagicLinkConsumeSerializer,
         responses={
@@ -590,7 +592,7 @@ class ShellUIMagicLinkVerifyView(APIView):
                 pkce_message, pkce_code = verify_client_pkce(
                     code_challenge=preview.code_challenge,
                     code_verifier=code_verifier,
-                    required=is_custom_scheme_redirect(preview.redirect_to),
+                    required=True,
                 )
                 if pkce_message:
                     return Response(
@@ -767,14 +769,12 @@ class ShellUIMagicLinkVerifyView(APIView):
         )
 
         if browser_redirect:
-            delivery_mode = _resolve_token_delivery(request=request)
             location = _build_oauth_login_redirect(
                 user=user,
                 company=company,
                 redirect_to=redirect_to,
                 payload=payload,
                 provider=MAGIC_LINK_PROVIDER,
-                token_delivery=delivery_mode,
                 code_challenge=row.code_challenge,
             )
             return client_redirect_response(

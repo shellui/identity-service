@@ -298,7 +298,6 @@ class McpApprovalPageTests(TestCase):
         client = Client()
         client.force_login(self.member)
         url = self._url(row)
-        token = url.split('token=', 1)[1]
         page = client.get(url, HTTP_ACCEPT_LANGUAGE='fr')
         self.assertContains(page, 'Approuver cette action ?')
         self.assertContains(page, 'Connecté en tant que member@acme.com')

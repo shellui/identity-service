@@ -87,6 +87,8 @@ Set `AUTH0_URL` to your tenant domain, for example `https://your_tenant.eu.auth0
 
 Create an OAuth app and paste the callback URL as the **Authorization callback URL**.
 
+GitHub skips the identity-service account confirmation page by default, because GitHub already shows its own account picker. Change this with `OAUTH_SKIP_CONFIRM_PROVIDERS`, see [OAuth login](oauth-login.md#skip-the-confirmation-page).
+
 - **Catalog ID**: `github`
 - **Create the app**: `https://github.com/settings/applications/new`
 - **Email linking**: identity-service reads `/user/emails` and links by email only when the primary address is verified. Without a verified primary email, sign-in stops with an error.

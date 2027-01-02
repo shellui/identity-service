@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import override_settings
 
 from apps.agents.models import Agent
 from apps.agents.tests.test_mcp_company_signin import CompanySigninFlowTests, SETTINGS
-from apps.authapi.client_pkce import s256_challenge
 from apps.companies.access import set_company_access
-from apps.companies.models import Company
 from apps.federation.tests.test_federation import ISSUER, _CryptoMixin
 
 User = get_user_model()

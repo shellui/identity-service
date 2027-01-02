@@ -99,9 +99,9 @@ Exchange the one-time code with the verifier:
 
 An http(s) redirect requires the same S256 challenge and verifier. See [OAuth login](oauth-login.md#pkce-for-every-session-code). Older session errors that are not PKCE stay `{ "error": "…" }` with no `error_code`.
 
-Every redirect uses the one-time code. `token_delivery=fragment` and `OAUTH_TOKEN_DELIVERY=fragment` are ignored. If a custom-scheme redirect reaches the end of sign-in without a challenge, the deep link carries `shellui_oauth_error` and `shellui_oauth_error_code=pkce_required` instead of a code.
+Every redirect uses the one-time code. If a custom-scheme redirect reaches the end of sign-in without a challenge, the deep link carries `shellui_oauth_error` and `shellui_oauth_error_code=pkce_required` instead of a code.
 
-`POST /api/v1/oauth/exchange` and `POST /api/v1/providers/<provider>/login/` are the older JSON token endpoints. For a custom-scheme `redirect_uri` they require `code_challenge`, `code_challenge_method=S256`, and `code_verifier` on that same request. Desktop apps should use `/api/v1/authorize` and `/api/v1/oauth/session`, which bind the verifier to the challenge stored at the start.
+`POST /api/v1/oauth/exchange` and `POST /api/v1/providers/<provider>/login/` are the older JSON token endpoints. They require `code_challenge`, `code_challenge_method=S256`, and `code_verifier` on that same request for every `redirect_uri`, including http(s). Desktop apps should use `/api/v1/authorize` and `/api/v1/oauth/session`, which bind the verifier to the challenge stored at the start.
 
 ## Origin check
 
@@ -129,6 +129,8 @@ When the request already has a redirect on that application's registered scheme,
 shellui-playground://callback?error=pkce_required
 ```
 
+An allowlisted `http` or `https` web redirect uses the same button and returns to that callback. An unlisted origin never becomes the link.
+
 The app reads `error` and shows its own message. The query never contains `shellui_auth_code`, a verifier, or a token. If the scheme is missing, or it is not in the company list, the page has no app button.
 
 Clients that send `Accept: application/json`, and JSON API endpoints such as `POST /api/v1/oauth/session`, still receive JSON.
@@ -145,7 +147,7 @@ The same rules as [Magic link](magic-link.md) still hold:
 
 A custom-scheme `redirect_to` has no https page to offer, so the staff notice has no **Go to sign-in** button.
 
-`POST /api/v1/magic-link/verify` with JSON, for a custom-scheme link, also requires `code_verifier`. identity-service checks it before the token is used. The browser form that the email opens does not send the verifier. The app sends it at `POST /api/v1/oauth/session`. An expired or invalid link shows the browser error page. When the stored redirect uses the registered scheme, **Back to the app** opens `shellui-playground://callback?error=magic_link_expired` (or `magic_link_invalid`).
+`POST /api/v1/magic-link/verify` with JSON requires `code_verifier` on every redirect, including http(s). identity-service checks it before the token is used. The browser form that the email opens does not send the verifier. The app sends it at `POST /api/v1/oauth/session`. An expired or invalid link shows the browser error page. When the stored redirect uses the registered scheme, **Back to the app** opens `shellui-playground://callback?error=magic_link_expired` (or `magic_link_invalid`).
 
 ## SAML and invitations
 

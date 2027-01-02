@@ -142,7 +142,7 @@ class ShellUISAMLFinishACSView(SAMLViewMixin, View):
             if advanced.get('reject_idp_initiated_sso', True):
                 logger.error('IdP-initiated SAML rejected')
                 return saml_json_error(error_code='saml_idp_initiated_rejected', status=HTTPStatus.BAD_REQUEST)
-            shellui_state = {'company_id': company_id, 'redirect_to': '/', 'token_delivery': 'code'}
+            shellui_state = {'company_id': company_id, 'redirect_to': '/'}
 
         if not isinstance(shellui_state, dict):
             return saml_json_error(error_code='saml_in_response_to_invalid', status=HTTPStatus.BAD_REQUEST)
@@ -196,8 +196,6 @@ def _saml_browser_error(
 @method_decorator(csrf_exempt, name='dispatch')
 class ShellUISAMLLoginView(SAMLViewMixin, View):
     def get(self, request: HttpRequest, organization_slug: str) -> HttpResponse:
-        from apps.authapi.views import _resolve_token_delivery
-
         provider = self.get_provider(organization_slug)
         social_app = provider.app
         company_id = shellui_company_id_from_app(social_app)
@@ -242,13 +240,11 @@ class ShellUISAMLLoginView(SAMLViewMixin, View):
                 redirect_to=redirect_to,
             )
 
-        token_delivery = _resolve_token_delivery(request=request)
         shellui_payload = {
             'company_id': int(company.id),
             'redirect_to': redirect_to,
             'client_timezone': request.GET.get('client_timezone') or '',
             'client_device_id': request.GET.get('client_device_id') or '',
-            'token_delivery': token_delivery,
             'company_oauth_client_id': request.GET.get('company_oauth_client_id'),
         }
         if code_challenge:
